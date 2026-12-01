@@ -26,29 +26,86 @@ module tb_argmax;
 		.valid_out(valid_out)
 	);
 	
+	// Clock: 20 ns period (50 MHz)
 	initial begin
 		clk = 1'b0;
 		forever #10ns clk = ~clk;
 	end
 	
+	// Reusable check
+	task automatic check(
+		input string name,
+		input logic signed [31:0] got,
+		input logic signed [31:0] expected
+	);
+		
+		if (got === expected) begin
+			pass_count++;
+			$display("PASS %-14s got %0d", name, got);
+			
+		end else begin
+			fail_count++;
+			$display("FAIL %-14s got %0d, expected %0d (t=%0t)", name, got, expected, $time);
+			
+		end
+	endtask
+	
+	// Reusable transaction: start, send 10 values, check result
+	task automatic run_case(
+		input string name,
+		input logic signed [31:0] v [10]
+		);
+	
+		int expected_digit = 0;
+		logic signed [31:0] max_val = v[0];
+		
+		@(negedge clk) start = 1;
+		@(negedge clk) start = 0;
+		check({name, " valid_out=0"}, valid_out, 0);
+		
+		foreach (v[i]) begin
+			@(negedge clk);
+			acc2 = v[i];
+			valid = 1;
+			
+			if (v[i] > max_val) begin
+				max_val = v[i];
+				expected_digit = i;
+			end
+				
+		end
+		
+		@(negedge clk) valid = 0;
+		check({name, " digit"}, digit, expected_digit);
+		check({name, " valid_out=1"}, valid_out, 1);
+	
+	endtask
+	
+	// Test sequence
 	initial begin
+		$timeformat(-9, 0, " ns", 0);
 		acc2 = 0;
 		valid = 0;
 		start = 0;
 		reset_L = 1;
 		
-		repeat (10) @(posedge clk);
+		repeat (2) @(negedge clk);
 		reset_L = 0;
-		repeat (2)  @(posedge clk);
+		repeat (2)  @(negedge clk);
 		reset_L = 1;
-		repeat (10) @(posedge clk);
+		repeat (2) @(negedge clk);
 		
-		if (valid_out === 0)
-			pass_count = pass_count + 1;
-		else 
-			fail_count = fail_count + 1;
+		check("after reset", valid_out, 0);
 			
-		$display("There were %d fails and %d tests passed", fail_count, pass_count);
+		$display("There were %0d fails and %0d tests passed", fail_count, pass_count);
+		$finish;
+	end
+	
+	// Watchdog: stop if the test hangs
+	initial begin
+		#100us;
+		$display("TIMEOUT");
+		$finish;
 	end
 	
 endmodule

@@ -3,7 +3,7 @@
 `default_nettype none
 
 module tb_argmax;
-	import nn_params_pkg::*;
+	//import nn_params_pkg::*;
 	
 	logic signed [31:0] acc2;
 	logic valid;
@@ -96,7 +96,13 @@ module tb_argmax;
 		repeat (2) @(negedge clk);
 		
 		check("after reset", valid_out, 0);
-			
+		
+		run_case("max at 4", 		'{5, 5, 5, 5, 50, 5, 5, 5, 5, 5});
+		run_case("tie 2 and 7", 	'{1, 2, 9, 3, 4, 5, 6, 9, 0, 0});
+		run_case("all negative", 	'{-50, -40, -30, -20, -10, -11, -60, -70, -80, -90});
+		run_case("max at 9", 		'{0, 0, 0, 0, 0, 0, 0, 0, 0, 1});
+		run_case("max at 0", 		'{1, -1, -2, -3, -4, -5, -6, -7, -8, -9});
+		
 		$display("There were %0d fails and %0d tests passed", fail_count, pass_count);
 		$finish;
 	end

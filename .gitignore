@@ -19,11 +19,13 @@ c5_pin_model_dump.txt
 PLLJ_PLLSPE_INFO.txt
 
 # Questa / ModelSim simulation output
+work_quartus/sim/rtl_work/
 work/
 *.wlf
 transcript
 vsim*.wlf
 modelsim.ini
+wlft*
 
 # ---- Python ----
 .venv/

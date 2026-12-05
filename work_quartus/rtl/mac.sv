@@ -20,7 +20,7 @@ module mac (
 	
 	always_ff @(posedge clk or negedge rst_n)
 	begin
-		if (!rst_n)    	acc <= '0;
+		if (!rst_n)    	acc <= 32'b0;
 		else if (load) 	acc <= bias;
 		else if (en)   	acc <= acc + product;
 	end 

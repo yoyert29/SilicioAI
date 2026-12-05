@@ -19,7 +19,7 @@ module tb_neuron;
 
     localparam string IMG0 = "0011110000100000001000000011110000000110000001000110010000111000";
 
-    neuron dut (
+    accelerator_core dut (
         .clk(clk),
         .rst_n(rst_n),
         .start(start),

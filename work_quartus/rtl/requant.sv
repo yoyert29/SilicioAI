@@ -4,6 +4,7 @@ module requant
 import nn_params_pkg::*;
 (
 	input wire logic signed [31:0] acc,
+
 	output logic [7:0] h_q
 );
 

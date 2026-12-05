@@ -38,3 +38,6 @@ __pycache__/
 Thumbs.db
 desktop.ini
 .vscode/
+
+# ---- Quests ----
+*.ver

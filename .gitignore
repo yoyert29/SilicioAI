@@ -41,3 +41,5 @@ desktop.ini
 
 # ---- Quests ----
 *.ver
+*.qdf
+Reports/Handbooks/

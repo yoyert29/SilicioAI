@@ -1,0 +1,810 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1"><style>:root{color-scheme:light}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Accelerator Architecture</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:ital,wght@0,400;0,600;1,400&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Layout: a lab manual. One reading column, a sticky contents rail on wide screens, code and waveforms as the "instruments". */
+:root {
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --fg: #1b2129;
+  --muted: #5a6573;
+  --line: #dde1e7;
+  --accent: #1f5fbf;
+  --accent-soft: #e5eefb;
+  --code-bg: #f0f2f5;
+  --pass: #1d7a46;
+  --pass-soft: #e3f3e9;
+  --fail: #b3261e;
+  --fail-soft: #fbe7e5;
+  --warn: #8a5a00;
+  --warn-soft: #fdf1d8;
+  --hl-kw: #8a2db8;
+  --hl-num: #0b6e6e;
+  --hl-str: #a3420c;
+  --hl-com: #6b7480;
+  --hl-sys: #1f5fbf;
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #12161c; --surface: #1a2028; --fg: #e4e8ee; --muted: #9aa5b3; --line: #2c3440;
+    --accent: #7aa8f0; --accent-soft: #1d2a3d; --code-bg: #161b22;
+    --pass: #5fcf8e; --pass-soft: #15291e; --fail: #f08a80; --fail-soft: #2e1a19;
+    --warn: #e8b85c; --warn-soft: #2b2414;
+    --hl-kw: #d19af0; --hl-num: #5cc8c8; --hl-str: #f0a874; --hl-com: #7f8a98; --hl-sys: #7aa8f0;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #12161c; --surface: #1a2028; --fg: #e4e8ee; --muted: #9aa5b3; --line: #2c3440;
+  --accent: #7aa8f0; --accent-soft: #1d2a3d; --code-bg: #161b22;
+  --pass: #5fcf8e; --pass-soft: #15291e; --fail: #f08a80; --fail-soft: #2e1a19;
+  --warn: #e8b85c; --warn-soft: #2b2414;
+  --hl-kw: #d19af0; --hl-num: #5cc8c8; --hl-str: #f0a874; --hl-com: #7f8a98; --hl-sys: #7aa8f0;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--fg);
+  font-family: var(--font-body); font-size: 16.5px; line-height: 1.65;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 0 64px;
+}
+.wrap { max-width: 1120px; margin: 0 auto; display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 48px; }
+@media (max-width: 900px) { .wrap { grid-template-columns: minmax(0, 1fr); gap: 0; } nav.toc { display: none; } }
+nav.toc { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 24px); align-self: start; padding-top: 40px; font-size: 14px; }
+nav.toc p { font-family: var(--font-display); font-weight: 600; text-transform: uppercase; letter-spacing: .08em; font-size: 12px; color: var(--muted); margin: 0 0 8px; }
+nav.toc ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+nav.toc a { color: var(--muted); text-decoration: none; display: block; padding: 3px 8px; border-radius: 6px; }
+nav.toc a:hover, nav.toc a:focus-visible { color: var(--fg); background: var(--accent-soft); outline: none; }
+main { min-width: 0; max-width: 760px; }
+header.hero { padding-block: 48px 24px; border-bottom: 1px solid var(--line); margin-bottom: 8px; }
+.eyebrow { font-family: var(--font-mono); font-size: 13px; color: var(--accent); letter-spacing: .02em; margin: 0 0 12px; }
+h1 { font-family: var(--font-display); font-size: clamp(2rem, 5vw, 2.9rem); line-height: 1.1; margin: 0 0 16px; text-wrap: balance; letter-spacing: -.01em; }
+.lede { font-size: 1.12rem; color: var(--muted); margin: 0; max-width: 62ch; }
+h2 { font-family: var(--font-display); font-size: 1.6rem; line-height: 1.2; margin: 56px 0 12px; text-wrap: balance; scroll-margin-top: 24px; }
+h2 .num { color: var(--accent); font-variant-numeric: tabular-nums; margin-right: .4em; }
+h3 { font-family: var(--font-display); font-size: 1.15rem; margin: 32px 0 8px; }
+p, li { max-width: 68ch; }
+a { color: var(--accent); }
+code { font-family: var(--font-mono); font-size: .88em; background: var(--code-bg); padding: .1em .35em; border-radius: 4px; }
+pre { margin: 16px 0; background: var(--code-bg); border: 1px solid var(--line); border-radius: 8px; overflow-x: auto; font-size: 13.5px; line-height: 1.55; }
+pre code { display: block; padding: 14px 16px; background: none; font-size: inherit; white-space: pre; }
+.codehead { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-family: var(--font-mono); font-size: 12px; color: var(--muted); padding: 6px 12px; border-bottom: 1px solid var(--line); }
+.codehead button { font: inherit; color: var(--accent); background: none; border: 1px solid var(--line); border-radius: 5px; padding: 2px 8px; cursor: pointer; }
+.codehead button:focus-visible { outline: 2px solid var(--accent); }
+.hljs-keyword, .hljs-type { color: var(--hl-kw); }
+.hljs-number { color: var(--hl-num); }
+.hljs-string { color: var(--hl-str); }
+.hljs-comment { color: var(--hl-com); font-style: italic; }
+.hljs-built_in, .hljs-meta { color: var(--hl-sys); }
+pre.out { background: var(--surface); }
+pre.out code { color: var(--fg); }
+.out .p { color: var(--pass); } .out .f { color: var(--fail); font-weight: 600; }
+.note { border: 1px solid var(--line); background: var(--surface); border-radius: 8px; padding: 14px 18px; margin: 20px 0; }
+.note.key { border-color: var(--accent); background: var(--accent-soft); }
+.note.warn { border-color: var(--warn); background: var(--warn-soft); }
+.note > :first-child { margin-top: 0; } .note > :last-child { margin-bottom: 0; }
+.note strong.tag { font-family: var(--font-display); text-transform: uppercase; letter-spacing: .06em; font-size: 12px; display: block; margin-bottom: 4px; color: var(--accent); }
+.note.warn strong.tag { color: var(--warn); }
+.tablewrap { overflow-x: auto; margin: 16px 0; border: 1px solid var(--line); border-radius: 8px; }
+table { border-collapse: collapse; width: 100%; font-size: 14.5px; background: var(--surface); }
+th, td { text-align: left; vertical-align: top; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+th { font-family: var(--font-display); font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+tr:last-child td { border-bottom: none; }
+td code { white-space: nowrap; }
+figure { margin: 20px 0; }
+figure .svgwrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
+figcaption { font-size: 14px; color: var(--muted); margin-top: 8px; }
+svg text { font-family: var(--font-mono); }
+.steps { counter-reset: s; list-style: none; padding: 0; display: grid; gap: 10px; }
+.steps > li { counter-increment: s; position: relative; padding-left: 40px; }
+.steps > li::before { content: counter(s); position: absolute; left: 0; top: 1px; width: 26px; height: 26px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-family: var(--font-display); font-weight: 700; font-size: 14px; display: grid; place-items: center; }
+details { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); padding: 10px 16px; margin: 10px 0; }
+details summary { cursor: pointer; font-weight: 600; }
+details summary:focus-visible { outline: 2px solid var(--accent); border-radius: 4px; }
+details[open] summary { margin-bottom: 8px; }
+.pill { display: inline-block; font-family: var(--font-mono); font-size: 12px; padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
+footer { margin-top: 64px; padding-top: 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+</style><style>
+:root { --neg: #c2560c; --dead: #b9c0c9; --ink: #1b2129; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --neg: #f0a874; --dead: #3a4350; --ink: #e4e8ee; } }
+:root[data-theme="dark"] { --neg: #f0a874; --dead: #3a4350; --ink: #e4e8ee; }
+.lab { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin: 20px 0; }
+.lab h4 { font-family: var(--font-display); font-size: 13px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); margin: 0 0 10px; font-weight: 600; }
+.labrow { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
+.labrow > * { min-width: 0; }
+.grid8 { display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px; width: min(100%, 264px); aspect-ratio: 1; touch-action: none; user-select: none; -webkit-user-select: none; background: var(--line); border: 2px solid var(--line); border-radius: 6px; cursor: crosshair; }
+.grid8 div { background: var(--bg); border-radius: 2px; }
+.grid8 div.on { background: var(--ink); }
+.btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.btn { font: 600 14px var(--font-body); padding: 5px 12px; min-height: 36px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--fg); cursor: pointer; }
+.btn:hover { border-color: var(--accent); }
+.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.btn.primary { background: var(--accent); color: var(--surface); border-color: var(--accent); }
+.btn.sm { min-height: 30px; padding: 2px 9px; font-size: 13px; }
+.btn[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.digitpick { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px; max-width: 360px; }
+.digitpick .btn { padding: 0; min-height: 34px; font-family: var(--font-mono); }
+.verdict { font-family: var(--font-display); }
+.verdict .big { font-size: 64px; line-height: 1; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }
+.verdict .small { font-size: 14px; color: var(--muted); }
+.mono { font-family: var(--font-mono); font-size: 13px; font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted); }
+.outbars { display: grid; gap: 3px; width: min(100%, 360px); }
+.outbars button { all: unset; box-sizing: border-box; display: grid; grid-template-columns: 18px 1fr 64px; gap: 8px; align-items: center; cursor: pointer; padding: 1px 4px; border-radius: 4px; font-family: var(--font-mono); font-size: 13px; }
+.outbars button:hover, .outbars button:focus-visible { background: var(--accent-soft); }
+.outbars button.sel { outline: 1.5px solid var(--accent); }
+.track { position: relative; height: 14px; background: var(--bg); border-radius: 3px; }
+.track .zero { position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: var(--muted); }
+.track .bar { position: absolute; top: 0; bottom: 0; border-radius: 2px; }
+.outbars .win .bar { background: var(--accent); }
+.outbars .bar.pos { background: color-mix(in srgb, var(--accent) 45%, var(--surface)); }
+.outbars .bar.neg { background: color-mix(in srgb, var(--neg) 55%, var(--surface)); }
+.outbars .val { text-align: right; }
+.outbars .win { font-weight: 700; color: var(--accent); }
+.hid { display: grid; grid-template-columns: repeat(32, minmax(0, 1fr)); gap: 2px; height: 110px; align-items: end; border-bottom: 1px solid var(--line); }
+.hid button { all: unset; box-sizing: border-box; height: 100%; display: flex; align-items: flex-end; cursor: pointer; border-radius: 2px; }
+.hid button:hover, .hid button:focus-visible { background: var(--accent-soft); }
+.hid button.sel { outline: 1.5px solid var(--accent); }
+.hid span { display: block; width: 100%; background: var(--accent); border-radius: 2px 2px 0 0; min-height: 2px; }
+.hid button.dead span { background: var(--dead); height: 3px !important; }
+.hidlab { display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: 11px; color: var(--muted); margin-top: 2px; }
+.heat8 { display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px; width: 180px; aspect-ratio: 1; }
+.heat8 div { border-radius: 2px; position: relative; }
+.heat8 div.lit::after { content: ""; position: absolute; inset: 3px; border: 2px solid var(--ink); border-radius: 50%; }
+.strip { display: grid; grid-template-columns: repeat(32, minmax(0, 1fr)); gap: 2px; }
+.strip div { aspect-ratio: 1 / 1.6; border-radius: 2px; cursor: pointer; }
+.heatw2 { display: grid; grid-template-columns: 16px repeat(32, minmax(0, 1fr)); gap: 1px; font-family: var(--font-mono); font-size: 11px; }
+.heatw2 div { aspect-ratio: 1; border-radius: 1px; }
+.heatw2 div.rl { aspect-ratio: auto; color: var(--muted); display: flex; align-items: center; }
+.heatw2 div.chg { outline: 2px solid var(--fg); outline-offset: -1px; }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; color: var(--muted); margin-top: 8px; }
+.legend i { display: inline-block; width: 12px; height: 12px; border-radius: 2px; vertical-align: -1px; margin-right: 5px; }
+.flow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-family: var(--font-mono); font-size: 13px; margin: 6px 0 14px; }
+.flow span.box { border: 1px solid var(--line); background: var(--bg); padding: 2px 8px; border-radius: 5px; }
+.flow span.arr { color: var(--muted); }
+.pipeline { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin: 16px 0; }
+.pipeline .stage { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; background: var(--surface); }
+.pipeline .stage b { font-family: var(--font-display); display: block; margin-bottom: 4px; }
+.pipeline .stage.pc { border-top: 4px solid var(--neg); }
+.pipeline .stage.fpga { border-top: 4px solid var(--accent); }
+.pipeline .stage p { font-size: 14.5px; margin: 0; color: var(--muted); }
+input[type=range] { width: min(100%, 260px); accent-color: var(--accent); vertical-align: middle; }
+.readout { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin-top: 10px; }
+.readout div { background: var(--bg); border-radius: 6px; padding: 6px 10px; }
+.readout b { display: block; font-family: var(--font-mono); font-size: 16px; font-variant-numeric: tabular-nums; }
+.readout span { font-size: 12px; color: var(--muted); }
+svg.chart { width: 100%; height: auto; display: block; }
+.quiz .q { border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; margin: 12px 0; background: var(--surface); }
+.quiz .q p { margin: 0 0 8px; font-weight: 600; }
+.quiz .opts { display: grid; gap: 6px; }
+.quiz .opts button { all: unset; box-sizing: border-box; cursor: pointer; padding: 7px 12px; border: 1px solid var(--line); border-radius: 6px; font-size: 15px; }
+.quiz .opts button:hover, .quiz .opts button:focus-visible { border-color: var(--accent); }
+.quiz .opts button.right { border-color: var(--pass); background: var(--pass-soft); }
+.quiz .opts button.wrong { border-color: var(--fail); background: var(--fail-soft); }
+.quiz .why { font-size: 14.5px; color: var(--muted); margin-top: 8px; display: none; }
+.quiz .q.done .why { display: block; }
+.vids { list-style: none; padding: 0; display: grid; gap: 10px; counter-reset: v; }
+.vids li { counter-increment: v; border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px 12px 52px; background: var(--surface); position: relative; max-width: none; }
+.vids li::before { content: counter(v); position: absolute; left: 14px; top: 12px; width: 26px; height: 26px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-family: var(--font-display); font-weight: 700; font-size: 14px; display: grid; place-items: center; }
+.vids a { font-weight: 600; }
+.vids .meta { font-size: 13px; color: var(--muted); font-family: var(--font-mono); }
+.vids p { margin: 4px 0 0; font-size: 15px; }
+.eq { font-family: var(--font-mono); font-size: 14px; background: var(--code-bg); border-radius: 8px; padding: 10px 14px; overflow-x: auto; white-space: pre; margin: 14px 0; line-height: 1.6; }
+.status { font-size: 14.5px; margin-top: 10px; min-height: 1.5em; }
+.status .good { color: var(--pass); font-weight: 600; } .status .bad { color: var(--fail); font-weight: 600; }
+#nMath { white-space: pre-wrap; word-break: break-word; }
+</style>
+<style>
+.scrollx { overflow-x: auto; }
+.scrollx svg { min-width: 640px; }
+.info { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 12px; min-height: 140px; }
+.info h3 { margin: 0 0 6px; }
+.info .tags { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.info dl { display: grid; grid-template-columns: 110px minmax(0,1fr); gap: 4px 12px; margin: 0; font-size: 15px; }
+.info dt { font-family: var(--font-display); font-weight: 600; color: var(--muted); font-size: 13px; text-transform: uppercase; letter-spacing: .04em; padding-top: 2px; }
+.info dd { margin: 0; }
+@media (max-width: 560px) { .info dl { grid-template-columns: minmax(0,1fr); } .info dt { padding-top: 6px; } }
+.pill.done { background: var(--pass-soft); color: var(--pass); } .pill.wip { background: var(--warn-soft); color: var(--warn); } .pill.todo { background: var(--bg); color: var(--muted); border: 1px solid var(--line); }
+svg .blk { cursor: pointer; }
+svg .blk:focus { outline: none; }
+svg .blk:focus-visible rect, svg .blk:hover rect { stroke-width: 2.5; }
+.ctrlgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px 18px; margin-top: 10px; font-size: 14.5px; }
+.ctrlgrid label { display: flex; flex-direction: column; gap: 4px; }
+.ctrlgrid input[type=number] { font: 14px var(--font-mono); padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); width: 100%; max-width: 200px; }
+.statebar { display: grid; grid-template-columns: auto auto 1fr auto auto; gap: 2px; margin: 14px 0 10px; font-family: var(--font-mono); font-size: 11px; }
+.statebar div { background: var(--bg); border-radius: 3px; padding: 3px 6px; text-align: center; overflow: hidden; white-space: nowrap; color: var(--muted); border: 1px solid var(--line); }
+.statebar div.cur { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); font-weight: 600; }
+table.trace td, table.trace th { font-family: var(--font-mono); font-size: 12.5px; white-space: nowrap; padding: 5px 9px; }
+table.trace th { font-family: var(--font-display); font-size: 11.5px; }
+table.trace tr.cur td { background: var(--accent-soft); font-weight: 600; }
+table.trace td.bad { color: var(--fail); font-weight: 600; }
+table.trace td.ok { color: var(--pass); }
+.wgrid { display: grid; grid-template-columns: repeat(64, 8px); gap: 1px; width: max-content; margin-top: 10px; }
+.wgrid div { width: 8px; height: 8px; background: var(--bg); border-radius: 1px; }
+.wgrid div.done { background: color-mix(in srgb, var(--accent) 22%, var(--bg)); }
+.wgrid div.now { background: var(--neg); }
+.adgrid { display: grid; grid-template-columns: repeat(8, 22px); gap: 2px; margin-top: 8px; }
+.adgrid div { width: 22px; height: 22px; background: var(--bg); border-radius: 2px; border: 1px solid var(--line); }
+.adgrid div.now { background: var(--accent); border-color: var(--accent); }
+.timeline { border-left: 2px solid var(--line); margin: 16px 0 16px 8px; padding-left: 20px; display: grid; gap: 14px; }
+.timeline .ev { position: relative; }
+.timeline .ev::before { content: ""; position: absolute; left: -27px; top: 6px; width: 12px; height: 12px; border-radius: 50%; background: var(--surface); border: 2px solid var(--accent); }
+.timeline .ev.you::before { background: var(--accent); }
+.timeline .yr { font-family: var(--font-mono); font-size: 13px; color: var(--accent); }
+.timeline b { font-family: var(--font-display); }
+.timeline p { margin: 2px 0 0; font-size: 15px; }
+#mistakeList details summary { display: flex; gap: 8px; align-items: baseline; }
+#mistakeList details summary .pill { flex: none; }
+#mistakeList dl { display: grid; grid-template-columns: 80px minmax(0,1fr); gap: 4px 10px; margin: 0; font-size: 15px; }
+#mistakeList dt { color: var(--muted); font-weight: 600; font-size: 13px; text-transform: uppercase; padding-top: 2px; }
+#mistakeList dd { margin: 0; }
+</style>
+
+<style>code, pre, .eq, .mono, svg text { font-variant-ligatures: none; }</style>
+</head><body>
+<div class="wrap">
+<nav class="toc" aria-label="Contents">
+  <p>Contents</p>
+  <ol>
+    <li><a href="#map">1 · The whole system</a></li>
+    <li><a href="#why">2 · Why an accelerator?</a></li>
+    <li><a href="#history">3 · Where it comes from</a></li>
+    <li><a href="#mac">4 · The MAC and bit widths</a></li>
+    <li><a href="#memory">5 · Memory map</a></li>
+    <li><a href="#control">6 · Control: one neuron, cycle by cycle</a></li>
+    <li><a href="#network">7 · The whole network (M5)</a></li>
+    <li><a href="#handshake">8 · start / busy / done</a></li>
+    <li><a href="#parallel">9 · 1 MAC vs 16 MACs</a></li>
+    <li><a href="#m7">10 · The M7 memory problem</a></li>
+    <li><a href="#signed">11 · The signed trap</a></li>
+    <li><a href="#io">12 · The outside world (M6)</a></li>
+    <li><a href="#mistakes">13 · What students get wrong</a></li>
+    <li><a href="#analogies">14 · Analogies cheat sheet</a></li>
+    <li><a href="#quiz">15 · Check yourself</a></li>
+  </ol>
+</nav>
+<main>
+<header class="hero">
+  <p class="eyebrow">SilicioAI · master class 4</p>
+  <h1>The architecture of your AI accelerator</h1>
+  <p class="lede">What every block does, why it is built that way, where the idea comes from, and the mistakes that cost students days. Built from your overview, your build guide, your RTL (<code>mac.sv</code>, <code>requant.sv</code>, <code>argmax.sv</code>) and your real weights.</p>
+</header>
+
+<h2 id="map"><span class="num">1</span>The whole system on one page</h2>
+<p>Click any block. The panel below tells you what it does, why it exists, who owns it, and where it stands today.</p>
+<div class="lab">
+  <div class="svgwrap scrollx"><svg id="sysmap" class="chart" viewBox="0 0 780 470" role="img" aria-label="Block diagram of the SilicioAI system"></svg></div>
+  <div class="legend"><span><i style="background:var(--pass)"></i>done</span><span><i style="background:var(--warn)"></i>in progress</span><span><i style="background:var(--muted)"></i>not started</span><span><i style="border:1.5px dashed var(--muted);background:none"></i>offline, on the PC</span></div>
+  <p class="muted" style="font-size:13.5px;margin:6px 0 0">Arrows show data only. The Control FSM also drives every block inside accel_core (ROM addresses, MAC load/en, h buffer we/waddr/raddr, mux selects, argmax valid); those control wires are left out so the picture stays readable.</p>
+  <div id="blockInfo" class="info"></div>
+</div>
+<div class="note"><strong class="tag">Where is the neuron?</strong>There is no separate "neuron" box because the neuron <i>is</i> the top half of accel_core: the orange dotted outline (Control FSM + ROMs + MAC + requant). Your M4 <code>neuron.sv</code> wraps exactly those parts so you can test one neuron alone. In M5 you do not add a neuron box. You grow the same parts: the FSM loops over 32 neurons and then 10 digits, and you add the h buffer, a mux on the MAC inputs (pixel or h[n], w1 or w2), and argmax. The neuron master class diagram is a zoom-in of that outline.</div>
+<div class="note key"><strong class="tag">The one idea to keep</strong>The accelerator does not know about mice, screens or buttons. It is a box with <code>start</code> and 64 pixel bits going in, and <code>done</code> plus a 4-bit digit coming out. Everything else is plumbing around it. That clean boundary is why you and Iker can work in parallel: M6 (drawing) and M5/M7 (computing) only meet at <code>pixels[63:0]</code> and <code>start</code>.</div>
+
+<h2 id="why"><span class="num">2</span>Why build an accelerator at all?</h2>
+<p>A CPU could run this network in software. So why hardware? Three reasons, and you should be able to say all three in your presentation:</p>
+<ol class="steps">
+<li><b>Neural networks are almost only one operation.</b> Your network does 32×64 + 10×32 = <b>2,368 multiply-accumulates</b> and almost nothing else. A CPU spends most of each instruction on fetching, decoding and bookkeeping. A MAC unit spends every clock on the useful work.</li>
+<li><b>Parallelism is free in hardware.</b> The 32 hidden neurons do not depend on each other. Software does them one after another; hardware can do 16 at once by copying the MAC 16 times (section 9).</li>
+<li><b>Moving data costs more than computing it.</b> A widely cited Stanford measurement (Horowitz, ISSCC 2014, 45 nm) puts an 8-bit multiply at about 0.2 pJ and a 32-bit read from off-chip DRAM at about 640 pJ, thousands of times more. That is why your weights live in on-chip ROM right next to the MAC, and why int8 matters: smaller numbers mean fewer bits to move.</li>
+</ol>
+<div class="note"><strong class="tag">Analogy</strong>A CPU is a master chef who can cook anything but makes one dish at a time and walks to the pantry for each ingredient. Your accelerator is a burger assembly line: it can only do one recipe, but each station has its ingredients within arm's reach, and you can add more stations to go faster.</div>
+<p><b>Be honest in the report about speed:</b> even 1 MAC at 50 MHz classifies a digit in about 50 µs, far faster than a person can notice. The point of your project is not that the user waits less. It is to build and measure the same structures real accelerators use, and show how latency and resources trade off when you scale.</p>
+
+<h2 id="history"><span class="num">3</span>Where your design comes from</h2>
+<div class="timeline" id="timeline"></div>
+<p>Your design is a small <b>output-stationary</b> accelerator: each MAC keeps its sum (the output) in place while inputs and weights stream past it. The TPU is <b>weight-stationary</b>: weights sit in the array and inputs flow through. Both are answers to the same question: <i>which number do I keep still so I move the others as little as possible?</i> If you want one paper to cite, use the TPU paper (Jouppi et al., ISCA 2017, <a href="https://arxiv.org/abs/1704.04760" target="_blank" rel="noopener">arXiv:1704.04760</a>).</p>
+
+<h2 id="mac"><span class="num">4</span>The MAC, and why 32 bits</h2>
+<p>Your <code>mac.sv</code> is the heart: every clock with <code>en</code> high, <code>acc &lt;= acc + x × w</code>. With <code>load</code> it starts a new sum at the bias, and you chose that <code>load</code> wins over <code>en</code> because a product in that same cycle belongs to the previous neuron. That is a real design decision worth a sentence in the report.</p>
+<div class="eq">          x (8, signed) ─┐
+                         ×──► product (16) ──► + ──► acc (32) ──┐
+          w (8, signed) ─┘                     ▲               │
+                                               └───────────────┘
+   load: acc ← bias      en: acc ← acc + product      rst_n: acc ← 0</div>
+<h3>How wide does each wire have to be?</h3>
+<p>Students either guess ("8 bits in, 8 bits out") or over-design without a reason. The professional way is a worst-case calculation. Play with it:</p>
+<div class="lab">
+  <h4>Worst-case accumulator calculator</h4>
+  <div class="btns" id="bwPresets"></div>
+  <div class="ctrlgrid">
+    <label>Inputs per neuron N <input type="number" id="bwN" min="1" max="4096" value="64"></label>
+    <label>max |x| <input type="number" id="bwX" min="0" max="100000" value="1"></label>
+    <label>max |w| <input type="number" id="bwW" min="0" max="100000" value="127"></label>
+    <label>max |bias| <input type="number" id="bwB" min="0" max="100000000" value="82"></label>
+  </div>
+  <div class="readout" id="bwOut"></div>
+  <p class="status" id="bwMsg"></p>
+</div>
+<p>So 32 bits is generous: the real worst case needs 21 bits. The overview chose 32 because it is a standard width, it costs little on an FPGA, and it makes the requant multiply <code>acc × 13629</code> safe without thinking (train.py's <code>check_ranges()</code> confirms it stays under 2³¹). Saying "we computed the worst case was 21 bits and chose 32 for margin" sounds much better than "we used 32 to be safe".</p>
+<div class="note warn"><strong class="tag">Common mistake</strong>"8 × 8 gives 8 bits." It gives 16: −128 × −128 = 16,384 needs 16 signed bits. Your <code>product</code> is <code>logic signed [15:0]</code> for exactly this reason.</div>
+
+<h2 id="memory"><span class="num">5</span>Memory map: where every weight lives</h2>
+<div class="tablewrap"><table>
+<thead><tr><th>ROM</th><th>Words × width</th><th>Address</th><th>Bits</th><th>M9K blocks</th></tr></thead>
+<tbody>
+<tr><td><code>w1_rom</code></td><td>2,048 × 8</td><td><code>n·64 + i</code></td><td>16,384</td><td>2</td></tr>
+<tr><td><code>b1_rom</code></td><td>32 × 32</td><td><code>n</code></td><td>1,024</td><td>1</td></tr>
+<tr><td><code>w2_rom</code></td><td>320 × 8</td><td><code>d·32 + n</code></td><td>2,560</td><td>1</td></tr>
+<tr><td><code>b2_rom</code></td><td>10 × 32</td><td><code>d</code></td><td>320</td><td>1</td></tr>
+</tbody></table></div>
+<p>The whole network is about 20 kbit, five of the Cyclone IV EP4CE115's 432 M9K blocks (each 9,216 bits). Memory is not your bottleneck. <b>Bandwidth</b> is: each ROM hands you one word per clock, and that is what limits M7 (section 10).</p>
+<div class="lab">
+  <h4>Address decoder</h4>
+  <div class="btns" id="adLayer"></div>
+  <div class="ctrlgrid">
+    <label><span id="adALab">neuron n</span> <input type="range" id="adA" min="0" max="31" value="5"> <b class="mono" id="adAV"></b></label>
+    <label><span id="adBLab">pixel i</span> <input type="range" id="adB" min="0" max="63" value="10"> <b class="mono" id="adBV"></b></label>
+  </div>
+  <div class="eq" id="adOut"></div>
+  <div id="adGrid" class="adgrid"></div>
+  <p class="muted" style="font-size:14px;margin:8px 0 0" id="adNote"></p>
+</div>
+<div class="note"><strong class="tag">Why n·64 + i is free in hardware</strong>64 = 2⁶, so multiplying by 64 is a shift by 6, and adding i (which is less than 64) only fills the 6 low bits. The address is literally the bits of n glued to the bits of i: <code>{n, i}</code>. No multiplier, no adder. Layer 2 is the same with 32 = 2⁵: <code>{d, n}</code>. Picking power-of-two sizes is a classic hardware trick.</div>
+
+<h2 id="control"><span class="num">6</span>Control: one neuron, cycle by cycle</h2>
+<p>The datapath (MAC, ROMs, requant) does the math. The <b>control FSM</b> decides <i>when</i>: which address to send, when to load the bias, when to enable the MAC. The hard part is that every ROM read arrives <b>2 cycles late</b> (address register + output register in the M9K). The FSM must delay <code>en</code> and the pixel index by 2 so each pixel meets its own weight. Step through neuron 5 on test image 1, with the real weights:</p>
+<div class="lab">
+  <h4>Neuron 5, test image 1 · expected acc1 = 79</h4>
+  <div class="btns" id="dlyBtns"></div>
+  <div style="margin-top:10px"><label for="cyc">Cycle <b class="mono" id="cycV">0</b></label><br><input type="range" id="cyc" min="0" max="69" value="0" style="width:min(100%,520px)"></div>
+  <div class="btns"><button class="btn sm" id="cycPrev">◀ cycle</button><button class="btn sm" id="cycNext">cycle ▶</button><button class="btn sm" id="cycPlay">Play</button><button class="btn sm" id="cycEnd">Jump to end</button></div>
+  <div class="statebar" id="stateBar"></div>
+  <div class="tablewrap"><table class="trace" id="trace"><thead><tr><th>cycle</th><th>state</th><th>addr sent</th><th>ROM q (weight)</th><th>en used</th><th>pixel used</th><th>x·w added</th><th>acc after</th></tr></thead><tbody></tbody></table></div>
+  <p class="status" id="cycMsg"></p>
+</div>
+<div class="note key"><strong class="tag">Try this</strong>Switch to "no delay" and press Jump to end: acc1 is wrong, and the MAC added weights for the wrong pixels in the first cycles. Then "1-cycle delay". Only the 2-cycle delay gives 79. The build guide's hint "off by one weight almost always means the latency alignment is wrong" is exactly this.</div>
+<p>The schedule is IDLE → BWAIT (2 cycles, waiting for the bias) → LOAD (1) → RUN (64 addresses) → DRAIN (2, the last weights are still in the ROM pipeline) → DONE (1) = <b>70 cycles</b>, of which 64 do useful work.</p>
+
+<h2 id="network"><span class="num">7</span>The whole network with 1 MAC (M5)</h2>
+<p>M5 is the neuron, repeated: 32 times for layer 1 (inputs = pixels, results stored in a 32 × 8-bit <code>h</code> buffer), then 10 times for layer 2 (inputs = <code>h</code>, weights from <code>w2_rom</code>, no requant), with <code>argmax</code> watching each acc2 as it comes out.</p>
+<div class="eq">for n in 0..31:  acc ← b1[n];  for i in 0..63: acc += pixel[i] · w1[{n,i}];  h[n] ← requant(acc)
+for d in 0..9:   acc ← b2[d];  for n in 0..31: acc += h[n] · w2[{d,n}];   argmax.feed(acc)</div>
+<p>Two things change compared to the single neuron:</p>
+<ul>
+<li><b>A mux on the MAC's x input.</b> In layer 1, x is a pixel (<code>{7'b0, p}</code>). In layer 2, x is <code>h[n]</code>. The FSM selects which one. Same for w: <code>w1_rom.q</code> or <code>w2_rom.q</code>.</li>
+<li><b>The <code>h</code> buffer is the "memory between layers".</b> It is why layer 2 can start: it needs all 32 hidden values. Without it you would recompute layer 1 for every digit (10 times the work).</li>
+</ul>
+<div class="note"><strong class="tag">Analogy</strong>Layer 1 is a panel of 32 judges, each scoring the drawing for one feature and writing the score on a whiteboard (the h buffer). Layer 2 is 10 lawyers, one per digit, each reading the whole whiteboard and arguing a total. argmax is the jury picking the loudest lawyer.</div>
+
+<h2 id="handshake"><span class="num">8</span>The start / busy / done handshake</h2>
+<figure><div class="svgwrap scrollx"><svg class="chart" id="hs" viewBox="0 0 700 190" role="img" aria-label="Timing diagram of start, busy, done and pixels"></svg></div>
+<figcaption>start is a one-cycle pulse. busy stays high for the whole computation. done pulses once when digit is valid. pixels must not change while busy is high.</figcaption></figure>
+<p>Why a handshake? Because the two sides run at their own pace. The mouse writes pixels whenever the user moves; the accelerator needs ~2,600 cycles of stable input. <b>busy</b> tells the outside "do not touch the pixels now". If the input logic writes a pixel in the middle of layer 1, half the hidden neurons see the old drawing and half see the new one, and you get a digit that matches neither. The clean fix is to copy <code>pixels</code> into a register when <code>start</code> arrives, so the drawing can keep changing.</p>
+
+<h2 id="parallel"><span class="num">9</span>1 MAC vs 16 MACs: the trade-off</h2>
+<p>In layer 1, every hidden neuron uses the same pixel in the same cycle, with its own weight. So P MACs can compute P neurons at once: same pixel <b>broadcast</b> to all, different weight to each. Explore the numbers:</p>
+<div class="lab">
+  <h4>Speed-up explorer</h4>
+  <div><label>Number of MACs P: <b class="mono" id="pV">1</b></label><div class="btns" id="pBtns"></div></div>
+  <div class="ctrlgrid">
+    <label>Overhead cycles per pass <input type="range" id="ov" min="0" max="10" value="6"> <b class="mono" id="ovV">6</b></label>
+    <label>Clock (MHz) <input type="range" id="mhz" min="10" max="150" step="5" value="50"> <b class="mono" id="mhzV">50</b></label>
+  </div>
+  <div class="readout" id="pOut"></div>
+  <svg class="chart" id="pChart" viewBox="0 0 640 220" role="img" aria-label="Cycles for each number of MACs"></svg>
+  <p class="status" id="pMsg"></p>
+</div>
+<div class="note warn"><strong class="tag">What students get wrong</strong>"16 MACs = 16× faster." Not quite: with the default 6 overhead cycles per pass, 1 MAC takes 2,620 cycles and 16 take 178, a 14.7× speed-up. The overhead does not shrink, and layer 2 only has 10 digits, so 6 of the 16 MACs sit idle. Going from 16 to 32 MACs gains almost nothing for layer 2. This is Amdahl's law in miniature, and it is a great results-section plot.</div>
+<p>The cost side: each MAC needs an 8×8 multiplier. The EP4CE115 has 266 embedded 18×18 multipliers, each splittable into two 9×9, so 16 MACs use a small fraction. Measure the real numbers in Quartus's Fitter report (logic elements, embedded multiplier 9-bit elements, memory bits) for both versions.</p>
+
+<h2 id="m7"><span class="num">10</span>The M7 memory problem</h2>
+<p>Here is the catch the build guide warns about: with 16 MACs you need <b>16 weights every clock</b>, but <code>w1_rom</code> gives you one byte per clock. The fix is a new memory layout, and your guide says to design it yourself first. This visualizer shows the question, not the answer: which of the 2,048 layer-1 weights are needed in a given cycle.</p>
+<div class="lab">
+  <h4>Which weights are read in this cycle? (layer 1, rows = neurons 0–31, columns = pixels 0–63)</h4>
+  <div class="btns" id="rpBtns"></div>
+  <div style="margin-top:8px"><label for="rpT">Useful cycle <b class="mono" id="rpTV">0</b></label><br><input type="range" id="rpT" min="0" max="2047" value="0" style="width:min(100%,520px)"></div>
+  <div class="scrollx"><div class="wgrid" id="wgrid"></div></div>
+  <p class="mono" id="rpMsg" style="margin:8px 0 0"></p>
+</div>
+<details><summary>Hints for designing the layout (open after you have tried)</summary>
+<ol>
+<li>Look at the highlighted cells for P = 16: are they in one row, one column, or something else? The current ROM stores neuron 0's 64 weights next to each other. Are the 16 weights you need next to each other?</li>
+<li>One ROM word can be wider than 8 bits. What if one word held all 16 weights you need in one cycle? How wide is it, and how many words do you need?</li>
+<li>Write the address formula for "pass p, pixel i". Then work out which byte inside the word belongs to MAC k.</li>
+<li>Do the same exercise for layer 2 with 10 MACs. Then change <code>export()</code> in train.py to write the new .mif and post it in the thread to be checked.</li>
+</ol></details>
+
+<h2 id="signed"><span class="num">11</span>The signed trap</h2>
+<p>The #1 cause of "it simulates but the numbers are wrong". SystemVerilog rule: <b>if any operand in an expression is unsigned, the whole expression is computed unsigned</b>. A ROM's <code>q</code> output is unsigned. Try it:</p>
+<div class="lab">
+  <h4>What does SystemVerilog compute for x × w (16-bit product)?</h4>
+  <div class="ctrlgrid">
+    <label>x <input type="number" id="sgX" min="-128" max="255" value="1"></label>
+    <label>w <input type="number" id="sgW" min="-128" max="255" value="-5"></label>
+  </div>
+  <div class="btns"><button class="btn sm" id="sgXs" aria-pressed="true">x declared signed</button><button class="btn sm" id="sgWs" aria-pressed="true">w declared signed</button></div>
+  <div class="btns"><span class="muted" style="align-self:center;font-size:14px">Presets:</span><button class="btn sm" data-sg="1,-5,0,1">pixel × negative weight</button><button class="btn sm" data-sg="-127,127,1,0">−127 × 127, q not wrapped</button><button class="btn sm" data-sg="100,-3,1,1">h × w, both signed</button></div>
+  <div class="eq" id="sgOut"></div>
+</div>
+<p>Your fixes, all already in the build guide: <code>$signed(q)</code> on every ROM output, <code>$signed({7'b0, p})</code> for a pixel (the extra 0 keeps it +1 instead of −1), and <code>&gt;&gt;&gt;</code> only does an arithmetic shift when its operand is signed.</p>
+
+<h2 id="io"><span class="num">12</span>The outside world (M6)</h2>
+<div class="tablewrap"><table>
+<thead><tr><th>Block</th><th>Key facts</th><th>The trap</th></tr></thead>
+<tbody>
+<tr><td>VGA controller</td><td>640×480 at 60 Hz needs a ~25 MHz pixel clock (from a PLL off the 50 MHz board clock). Counters for x (800 per line incl. blanking) and y (525 lines). Each grid cell can be 60×60 screen pixels.</td><td>Drawing outside the visible area, or off-by-one in the sync pulse widths, gives a black screen with no error message.</td></tr>
+<tr><td>PS/2 mouse</td><td>The mouse drives its own slow clock (10–16.7 kHz). Each byte is an 11-bit frame. A movement report is 3 bytes: buttons/sign bits, Δx, Δy.</td><td>The PS/2 clock is a different clock domain. Sample it through a 2-flip-flop synchronizer and detect its falling edge in your 50 MHz logic. Do not use it as a clock.</td></tr>
+<tr><td>Pixel register</td><td>64 bits, one per cell. Written by the mouse logic, read by the accelerator and the VGA.</td><td>Must stay stable while busy (section 8).</td></tr>
+<tr><td>HEX display</td><td>Your existing <code>binary_to_7segment_hex.sv</code>.</td><td>DE2-115 segments are active-low.</td></tr>
+</tbody></table></div>
+
+<h2 id="mistakes"><span class="num">13</span>What students get wrong</h2>
+<p>Click each one to see the symptom and the fix. The ones marked <span class="pill">you</span> already bit you or were caught in review.</p>
+<div id="mistakeList"></div>
+
+<h2 id="analogies"><span class="num">14</span>Analogies cheat sheet</h2>
+<div class="tablewrap"><table>
+<thead><tr><th>Block</th><th>Analogy</th><th>Where it breaks</th></tr></thead>
+<tbody>
+<tr><td>MAC</td><td>A cashier's running total: scan item, add, repeat. <code>load</code> = new customer starts at the bias.</td><td>A cashier never has negative prices; your weights do.</td></tr>
+<tr><td>ROM latency</td><td>Ordering at a drive-through: you say "number 5" at the speaker, you get it two windows later.</td><td>The car behind you is already ordering: that is pipelining.</td></tr>
+<tr><td>Control FSM</td><td>An orchestra conductor: plays no instrument, tells each section when to come in.</td><td>A conductor can improvise; an FSM does exactly the same every time.</td></tr>
+<tr><td>h buffer</td><td>A whiteboard where 32 judges write their scores.</td><td>—</td></tr>
+<tr><td>Requant</td><td>Converting a recipe from grams to cups, rounding down, max 127 cups.</td><td>—</td></tr>
+<tr><td>argmax</td><td>The "king of the hill" game: keep the winner so far, challenge with each new one.</td><td>Ties: the old king stays (strict &gt;).</td></tr>
+<tr><td>16 MACs</td><td>16 checkout lanes. Same shop, more lanes.</td><td>The lanes all need goods at once: the warehouse door (ROM width) must be 16× wider.</td></tr>
+<tr><td>busy</td><td>"Do not disturb" sign on a hotel door.</td><td>—</td></tr>
+</tbody></table></div>
+
+<h2 id="quiz"><span class="num">15</span>Check yourself</h2>
+<div class="quiz" id="quizBox"></div>
+
+<footer>SilicioAI · EE4322 final project. Neuron trace computed from the committed w1.mif/b1.mif (image 1, neuron 5: acc1 = 79, h = 16, matching neuron_vectors.txt). Block status as of 3 Dec 2026.</footer>
+</main>
+</div>
+
+<script>
+const D = {"w1":[2,8,-37,4,4,-35,-46,-1,8,35,5,-12,21,20,4,49,11,23,10,-8,-34,55,40,-21,-9,7,12,15,-68,-77,-41,-18,3,47,5,41,23,-52,-82,-26,9,27,10,-8,35,5,-27,-20,-9,14,-3,1,7,9,-16,-57,-11,-5,26,3,7,40,13,-35,0,-11,48,-12,-20,11,-28,-16,-35,-56,18,47,15,17,3,-1,-48,-33,13,33,8,-10,38,-11,-17,0,-9,26,10,-27,-23,-17,8,2,11,39,19,-9,-16,-3,-27,29,19,4,-34,-30,-7,27,-9,-20,4,-12,-25,-14,-20,16,0,-2,-8,17,5,-21,-31,-58,0,0,37,30,-25,-12,-49,36,-4,-26,-5,5,-14,1,10,-59,-24,-32,-4,11,-10,23,16,11,-75,-33,48,-11,-33,22,41,14,-19,-15,61,21,-7,-14,47,87,1,-19,7,10,-40,3,65,37,-4,-48,-11,3,11,21,36,59,0,-78,7,23,4,30,53,8,-1,20,22,-20,-15,1,21,6,25,21,34,31,-1,-4,3,17,11,15,13,14,-6,4,28,-9,15,9,-5,-1,19,7,-20,-27,-45,-2,30,46,21,-14,-23,-21,-57,-113,-73,-47,-40,-18,-16,9,14,-33,-32,-19,4,-6,-6,53,-11,59,21,74,27,19,18,-12,3,-18,-2,13,16,26,48,-11,-15,34,-13,3,10,0,-13,-24,37,23,-3,-10,-24,-15,-48,-57,-11,-22,41,5,-14,10,-40,-5,-15,-23,58,7,-32,4,-7,-62,-27,23,26,27,-10,26,-29,-4,0,-10,10,21,75,-5,22,-13,14,11,-3,21,48,78,32,3,-1,59,51,4,24,-15,10,41,21,48,25,8,7,2,1,-5,27,39,5,18,9,24,16,-9,-3,-3,-19,32,44,12,48,37,-11,24,1,23,20,9,51,-12,7,-18,-26,-51,-69,-51,-99,-37,5,-59,-10,-27,-26,-43,-3,21,-1,-28,8,-5,-14,-7,-20,-17,1,-3,-13,-28,-3,0,4,20,-1,0,8,0,-11,-6,17,-4,24,8,3,27,18,-6,-9,-11,10,66,2,32,3,-2,48,12,-12,1,0,-8,-3,31,14,42,17,-28,0,-39,-64,-51,-40,-23,-12,30,3,25,8,-16,-7,-19,1,-1,50,24,66,39,27,37,0,-9,25,-15,-49,-48,-4,17,8,42,6,11,42,11,-33,-5,-3,-6,19,40,-1,-17,0,3,-6,-12,-22,-16,-8,27,-4,9,-53,-48,-17,-4,37,5,27,-8,8,9,50,45,-6,8,31,9,4,-27,-15,-10,16,8,28,-2,-4,-66,-24,-12,92,40,7,-54,2,36,14,2,54,26,-3,1,16,5,25,7,-19,19,33,37,15,2,-18,30,-10,-20,-22,-9,-5,2,-23,23,40,-14,-22,-42,48,-7,-2,-4,29,3,43,-46,20,-15,5,-54,1,22,42,31,4,-22,-19,-6,-9,20,34,20,-1,-34,-60,-5,-12,8,12,-10,1,-19,9,6,-8,2,40,-12,35,13,4,-3,4,20,11,8,21,-3,-20,9,-2,-21,-31,-10,-2,-31,-4,-9,-23,-56,25,32,-43,4,-3,-10,-3,23,-40,4,12,29,-4,19,50,7,-69,-43,6,20,-28,41,53,-11,-48,-19,-16,11,-19,19,21,-120,-91,17,5,8,-8,-19,2,3,38,-7,-18,-25,-2,-29,23,28,-11,-79,25,28,-4,-19,-52,-115,-117,-37,-32,13,-18,-28,1,-11,2,34,31,-7,20,7,4,7,10,-20,0,-45,3,-10,3,-13,2,11,-15,-6,-3,-15,2,2,-4,19,4,38,15,8,24,9,40,29,-3,1,13,-32,-28,-4,22,14,50,8,21,-43,-38,31,11,4,51,14,37,-20,-43,38,57,23,31,17,13,-51,-20,13,23,29,-11,-44,-25,-14,28,2,-3,-17,-46,-47,-21,6,28,-18,-7,-66,-20,-12,9,16,13,-17,-30,23,-2,4,-11,41,30,56,80,-3,0,-38,-39,-37,-37,-29,21,4,-26,6,-15,-10,59,-19,4,-7,15,-10,-13,38,31,-10,-1,-10,11,-8,-9,-2,-18,-32,-31,36,10,4,-14,4,-6,-14,-1,77,14,-15,32,10,-1,43,46,-35,0,18,28,-8,7,41,17,-113,0,-29,31,3,15,47,-49,-95,-5,-26,0,-23,10,6,-73,-7,1,-8,2,-3,-17,-6,-29,2,-4,-30,-41,-23,-37,-9,12,64,41,10,-5,-5,-15,26,29,60,-13,-8,30,40,40,17,55,25,-15,27,29,15,16,7,20,21,-5,20,15,27,41,39,15,7,-7,-17,3,-6,33,22,-5,-40,1,50,-4,14,51,52,36,6,-7,68,9,9,42,32,19,3,-13,9,-41,-28,-19,-20,-16,-16,22,37,30,4,-4,35,-29,35,15,-14,40,13,-8,19,-11,-14,-45,-14,13,-7,-8,-26,-25,-100,-7,-39,-2,-6,21,-11,-54,-29,-11,45,27,17,39,-3,-55,-21,-1,-62,-57,7,-4,-21,-5,47,62,19,14,32,-8,1,6,69,-30,15,14,23,-67,-1,-13,23,-65,-14,40,-32,-42,17,-23,7,0,-24,33,-11,-19,5,28,-31,-7,26,21,-4,-2,17,3,-36,6,-10,15,21,34,2,-13,32,8,-7,-38,23,50,9,1,-2,-4,88,89,48,33,59,-15,0,25,-7,-40,-6,22,38,-2,-21,-34,-67,-53,-35,-29,11,24,32,-58,-31,-1,-6,2,-12,-20,-3,12,17,31,-17,-22,7,9,-11,13,-28,10,4,15,12,-3,54,11,-80,-12,2,-8,-14,3,3,-1,14,21,-6,-15,-6,-15,52,0,-13,47,27,-3,-22,-32,-10,-23,-4,12,49,8,-26,-19,-22,-55,-19,-2,58,-24,-78,-21,-13,14,-39,14,25,-14,-49,-87,-40,5,7,-14,15,17,-14,-50,-47,-19,9,10,24,-7,-28,-43,15,-4,-30,10,30,28,-14,6,87,1,-21,-18,4,47,-26,-11,50,0,-50,-56,-4,32,-29,-3,-5,8,53,33,33,45,6,-37,-25,44,70,29,-14,14,-19,-46,-22,-18,-11,-98,-46,16,15,-24,-18,-54,-45,-38,5,24,-2,11,14,-27,8,3,1,-25,-29,-25,0,-22,-1,-9,10,-3,-19,11,-19,0,-12,0,2,13,30,5,-32,0,-44,-4,10,-20,-5,-26,-38,-20,-10,-33,-16,15,-18,-20,-3,22,-47,-29,3,22,10,-19,-3,11,-25,-4,-7,16,16,8,-2,-7,-40,38,9,30,57,12,-3,-46,-57,49,47,34,40,47,20,2,-108,49,43,22,4,-6,-7,0,-98,13,24,9,16,-4,6,6,-16,32,50,13,16,39,-14,16,-4,18,10,-57,-127,-99,-62,-19,-28,-17,-9,-2,-5,-19,-10,7,4,15,8,31,67,83,25,18,10,3,16,2,20,41,25,21,5,5,8,-1,-24,-45,-14,-17,-11,1,-9,-2,-23,-13,-24,-9,3,-4,-13,-12,-13,-29,-4,0,-66,-49,1,3,-17,7,22,-28,5,2,-20,20,-2,12,-8,51,8,-1,-12,34,2,-35,-36,27,-23,-18,-3,17,25,-52,-21,24,-31,6,-19,-7,32,-22,-47,15,-21,73,-6,1,36,-26,-10,-3,-35,15,-38,-3,53,17,-52,0,-27,7,-22,-5,55,20,-42,0,-2,-53,-3,23,26,-34,-11,-19,-27,-21,-9,32,26,-36,-45,-7,-55,-59,10,42,15,-18,-34,3,10,-24,15,19,19,15,-4,-31,-6,4,10,1,-2,0,40,-21,1,-6,-7,27,16,-10,5,2,26,-11,-47,35,50,30,-17,0,-23,-16,-44,22,8,-5,15,-5,-9,8,17,-25,-43,44,-44,1,-36,1,-15,11,-43,-80,18,-51,5,-24,25,6,-53,-33,19,1,-11,35,21,-14,-12,25,21,7,33,43,48,-20,-27,30,8,13,35,29,-30,-33,-11,-6,-11,-13,49,44,5,-8,-12,-12,11,-2,43,46,4,9,-14,-31,11,5,28,68,22,-20,-18,-22,18,-2,39,54,-12,2,6,-38,6,-6,36,47,-50,-52,48,28,26,41,47,-28,-56,-32,-17,29,-18,2,38,-45,-13,31,27,6,-32,-32,25,-8,6,35,30,3,-21,0,-12,21,11,-14,-28,-32,30,7,-26,-3,-9,-40,-2,-41,-37,1,-4,42,35,42,28,24,-9,14,10,10,9,-1,-17,-32,21,24,-6,-27,-27,-7,4,-27,2,-1,-27,-15,-9,-8,-14,15,-39,-10,-51,-43,-40,-40,19,18,19,-46,-16,-49,-15,-6,-9,26,-16,28,5,97,69,11,-35,-29,4,-9,-10,32,-1,-35,3,-2,26,3,22,20,-26,44,47,29,31,-4,2,-5,-6,10,32,23,11,-15,7,-28,-33,-35,-90,-82,-38,30,7,-18,7,-4,-20,-35,-49,34,-19,17,21,26,57,48,40,0,26,29,-8,-17,6,41,50,9,-5,-2,1,14,-4,5,-7,-10,-6,19,5,25,2,-10,-17,0,23,9,-14,21,-1,15,-82,6,28,-8,-20,57,15,-3,-46,-25,7,-36,0,45,-18,7,-27,-11,-7,-46,39,8,-26,-24,12,53,21,-51,15,-22,-28,-5,-26,-3,8,-21,2,34,18,-4,8,-6,-8,15,-14,21,22,55,41,2,-24,22,-7,-7,8,39,24,0,-5,40,-6,-2,41,43,31,3,9,-38,-14,61,14,-18,-5,17,-12,-48,-17,57,28,-18,10,-49,-18,-53,16,44,19,-12,-25,-17,-3,0,31,19,42,47,27,7,-26,-22,-1,20,58,37,6,1,-34,-25,-18,22,-10,28,30,0,-82,3,11,-18,-28,-61,34,0,-12,-2,1,-9,-9,10,56,-15,-16,-15,-6,7,13,24,0,22,-6,22,-8,3,18,32,20,-17,2,-9,6,-10,-26,-9,27,67,14,5,22,32,15,29,30,49,29,40,46,54,12,27,29,-3,-38,-23,22,-6,-62,-56,-103,0,-21,-21,14,-6,-21,-5,-55,0,26,44,33,44,1,-10,-28,32,85,59,31,15,16,38,-11,16,-22,-58,-43,-50,-28,-18,15,-55,-76,-49,-14,-1,-13,6,15,3,17,23,44,6,-14,-3,-56,35,40,35,11,6,-5,-1,2,6,-3,-6,-20,35,52,33,63,19,10,-25,-12,-33,-19,-13,1,-2,4,21,45,17,11,3,-21,0,43,43,37,3,13,15,-2,25,12,17,-11,-14,18,34,32,-23,37,3,-8,26,44,33,55,14,5,-4,13,19,30,-33,-7,12,23,34,32,-18,-38,-28,-42,13,-18,-36,-40,-14,-28,-27,-4,-5,-17,-39,-22,-14,28,-6,1],"b1":[0,1,-47,-6,-52,30,-13,15,-20,27,82,61,-9,-2,1,-15,17,44,-3,-46,-4,-16,-25,12,12,68,6,-9,9,-62,26,19],"w2":[-121,47,87,-38,8,-59,48,-46,-15,38,-84,-52,71,13,58,31,7,-60,16,-48,0,29,-23,-44,107,-37,-28,90,-79,36,8,-50,1,22,-3,-84,53,-37,28,-38,29,-102,34,37,-88,20,38,-85,-94,94,6,-12,-67,10,-12,7,6,-70,-110,-23,85,13,-10,-39,-53,-13,-108,-5,16,-50,94,19,-61,-77,-62,60,-47,-47,-85,38,78,7,64,20,-70,-61,38,37,-49,-14,-37,12,-12,11,127,-41,28,-41,-8,71,-51,-54,-24,45,-3,23,-84,25,-5,-10,-16,-8,75,0,43,-35,8,42,-2,28,-76,50,30,-1,-9,-23,8,-15,-50,-44,-17,23,-14,96,-67,-59,-17,18,47,-56,47,58,-53,38,-42,12,-81,11,-17,-43,78,25,12,-46,47,20,-46,72,-94,67,34,57,58,21,6,-26,1,26,30,46,62,-52,35,-82,28,-14,-52,-22,-52,-41,88,2,57,-96,42,53,40,-66,-34,-2,-7,-46,66,-8,37,-100,26,-23,12,-60,-6,-37,62,-49,-5,-14,-64,41,-41,39,-28,55,100,-61,-38,-48,73,-126,72,59,8,-102,-32,-24,-49,29,-43,-55,-114,78,-41,-38,-93,25,-97,58,85,-27,31,78,28,-33,66,19,10,-67,18,42,-76,-23,45,-77,-1,46,35,-21,46,33,-53,-35,39,-1,-25,12,55,9,-31,18,-47,22,-19,-56,-14,-40,-25,58,-49,-45,-77,37,-57,-50,-20,34,2,-101,-24,43,-28,-51,30,65,-15,5,4,42,23,46,49,-55,-12,53,11,-49,-15,-20,-91,-62,-88,53,-41,-39,-14,70,-80,-13,-2,27,-39,31],"b2":[-119,-112,742,-846,-141,-225,-128,42,483,53],"M1":13629,"SHIFT":16,"tests":[["0011110000100000001000000011110000000110000001000110010000111000",5,5,-3502,-6585,-6063,532,-3203,3307,-3695,-2839,-3877,-1353],["0011000001111000011110000001100000011000000110100011111000111100",2,2,-5325,-2275,4151,3168,-10492,-4387,-4524,-10193,-187,-3323],["0001100000111000000111000001110000111000001010000010100000011000",8,1,-7682,1154,-2432,-3145,-2311,-2891,-6082,-2053,-526,-5121],["0001100000111000001110000011100000110000001100000011000000011000",1,1,-3738,2227,-504,-4294,-1690,-1997,-3616,-1310,61,-5272],["0011111000100100001011000000100000111100001100000011000000100000",7,7,-4617,-8107,-3453,-3116,-3378,-958,-7710,3932,-2578,-4570],["0011100001111000000010000001100000010000001101100011111000111000",2,2,-2252,-3112,4543,2452,-12667,-6317,-5339,-6332,-1083,-5410],["0001100000110000001100000011000001111100001001100011111000011100",6,6,-2662,-2831,-3763,-2552,-1515,-1898,5108,-9497,435,-5361],["0011000001111000011010000001100000011000000111000011111000111000",2,2,-4381,-1384,2788,1151,-9079,-4961,-2682,-9015,-732,-3445],["0001100000011000001100000011000000111100001101100011011000001110",6,6,-3266,-3484,-7626,-3430,-597,220,6808,-12301,500,-2990],["0011111001111000001100000011100000011000000110000001100000111000",5,5,-8451,-4961,-5541,994,-6189,3207,-10309,-5734,-3913,-720],["0001100000111100001001100010000000100100001001000011110000011000",0,0,1024,-5821,-2879,-1901,-7003,-546,-2635,-3650,-1647,-2672],["0011110000111100001100000111110000111110000001100001110000111000",5,5,-5274,-3913,-11375,-1942,-4164,1294,-3904,-9385,-304,713],["0000111000011110001111000011110000110110000001000000110000001000",9,5,-4572,1181,-8429,-3919,-1472,2428,-5381,-5775,-2020,-565],["0011110001111100000011000001100000011100000001100010011000111100",3,3,-4422,-9476,-2173,3498,-9788,-2180,-11097,-7414,-2085,-908],["0000100000011010000100100011111001111110000001000000110000001100",4,4,-2381,-4497,-7416,-4806,3201,-666,-5384,-3868,-2022,1759],["0001100000011000011111000111111000111100000110000001100000011000",4,4,-4840,-3332,-5625,-5258,949,-1813,-4784,-1431,-288,-419],["0011000000111000001010000000100000001000000010000001100000111110",2,2,-8638,809,5532,1804,-8961,-2730,-7318,-9892,-1354,-901],["0001100000010000001101000010111001111100001111000001110000011000",4,6,-1285,-6148,-6571,-5068,2550,-2108,2980,-1734,-675,-3857],["0000011000011110001101100011111000111100000001000000000000001000",9,9,-6728,-457,-4928,-3580,-690,-1769,-11592,411,543,2753],["0001100000011000000111000001110000000100000001000000110000011100",9,9,-4042,-117,-2994,-1066,-2247,-460,-6983,-8655,-2945,571],["0001100000110000001000000010000000111100001101100011011000011100",6,6,-2603,-5419,-4988,-3452,-1196,-1836,4139,-7450,-187,-4464],["0011110000101110000110000001100000011000000010000011100000110000",3,3,-4239,-6053,-2206,1534,-6969,-660,-8593,-1930,-1437,-917],["0001100000110100001001000011110000111100001001000010011000111100",8,9,-1472,-3346,-7045,-1929,-3634,-2014,-5956,-9915,866,1973],["0001100000011100000111000001110000111000001110000011100000011000",1,1,-5366,3370,-805,-4572,-2631,-4730,-5985,-2166,529,-3793],["0011100000111100000011000001100000011000001100000011000000111100",2,2,-7350,-3020,1711,-231,-9451,-4902,-10001,-2065,447,-3682],["0011110000100000001000000011110000111110000001000000110000111000",5,5,-6578,-6832,-10896,-2045,-1824,962,155,-5138,-2292,-4278],["0001110000011000001100000011100001111100001001100011111000011100",6,6,-2962,-973,-5607,-4197,-1673,-1310,4173,-9302,635,-6234],["0001100000111100011011000110011001100100001001000011110000011000",0,0,5316,-1520,-5225,-7082,-1831,-1879,-1204,-5920,-968,588],["0011100000111100000111000001110000000110001001100011111000111100",3,3,-1150,-6168,-3720,1438,-10509,-955,-6848,-11195,-1841,972],["0001100000110000001011000111110001111110001110000001100000010000",4,4,-896,-1562,-10565,-9147,5678,-1834,744,-502,-2084,-3088],["0001100000011000001100000011100000111100001101100011011000011100",6,6,-2782,-2096,-7032,-4182,-1299,-1241,4171,-8032,1593,-4627],["0011110000111100000011000001111000111100000110000011000000110000",7,7,-6312,-9433,-6047,-2442,-4110,-2247,-9862,4110,-2963,-1986],["0001110000111100001001000000110000011000001100000011100000011100",2,2,-5286,-1568,2894,-745,-10340,-6642,-11321,-1877,496,-5351],["0001100000011000000100000011100000111100001100100011001000011100",6,6,-4360,-1329,-4506,-4385,-1883,-2449,1816,-6674,1412,-5419],["0001000000110000001100000110000001111100011111100011011000011100",6,6,-1840,-4940,-5104,-4857,3285,-3169,5426,-5120,-538,-5367],["0001110000111000001000000110000000111000001001000011010000011100",6,5,-3113,-2053,-7035,-4179,-2936,269,27,-8289,-220,-3214],["0001110000011100001101000011000001111000001111000011110000011000",6,6,-4545,-1262,-4140,-3508,-2650,-623,1177,-2594,21,-5823],["0011111000111000011000000111110000111110000001100010110000111100",5,5,-9027,-6899,-14657,-3627,-2186,4288,-4269,-11595,-2454,-357],["0001100000111100011001100110011000100110001011000011110000011000",0,0,6193,-2665,-4700,-7471,-1323,-4006,-2228,-3410,-2908,-843],["0011100000111100001011000011111000000110000001100011011000111100",9,9,-2659,-4360,-6886,-386,-7150,370,-6696,-10010,-1760,5624],["0001110000111100001111000011110000011100000111000001110000011000",1,1,-7053,2458,-4563,-3239,-473,-2508,-6842,-5096,2150,318],["0011100000011000000011000000110000111100001110000001000000110000",7,7,-6484,-4303,-3390,-2156,-5043,-4791,-5717,3215,-1576,-4742],["0001100000111100000111000001110000000100000001100000001000011110",9,9,-3671,-1595,-2708,1832,-5556,-546,-7301,-13150,-43,2416],["0001100000110000001000000110000000111100001100100011001000011110",6,6,-5855,-2314,-3368,-4441,-1622,-2041,2567,-9815,-174,-3466],["0011111000111110001110000011110000001100000011000011110000111000",5,5,-5243,-3237,-5507,1049,-8765,1826,-8681,-6711,425,685],["0001110000011100000001000011110000111110000010000001100000011000",7,7,-4632,-5328,-7114,-2423,-642,-2951,-8021,347,-2638,-2474],["0011100000111100001100000111110001111100000011000001110000110000",5,8,-4519,-715,-7476,-3591,-1002,-1905,-3779,-5788,618,-13],["0011000001111000011110000000100000001000000110000011111000111110",2,2,-5920,-1267,8764,3955,-12354,-5361,-6797,-12271,-1756,-3275],["0001110000111100000011000011111000111000000110000001000000110000",7,7,-4058,-4489,-6906,-2590,-1012,-1362,-9000,2808,-1999,-12],["0011110000110000011100000111100000001000000010000000100000011000",5,5,-5250,-1836,-8524,-2993,614,4140,-4406,-6664,-1773,293]]};
+const $ = id => document.getElementById(id);
+const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+
+/* ================= 1. system map ================= */
+const ST = { done: ['var(--pass)', 'done'], wip: ['var(--warn)', 'in progress'], todo: ['var(--muted)', 'not started'], ext: ['var(--line)', 'external'] };
+const BLOCKS = [
+  { id: 'train', x: 20, y: 20, w: 170, h: 48, label: 'train.py (PC)', st: 'done', off: true,
+    what: 'Trains the 64→32→10 network on 1,797 binarized 8×8 digits, quantizes it to int8, and checks the integer model.', why: 'Training needs floats, gradients and thousands of passes. The FPGA only needs the result, so the hard math stays on the PC.', where: 'Offline. Runs once.', owner: 'Shared (Roberto led)', ms: 'Before M0', analogy: 'The cooking school. The chef (FPGA) only needs the finished recipe.' },
+  { id: 'mif', x: 230, y: 20, w: 150, h: 48, label: '.mif files', st: 'done', off: true,
+    what: 'w1.mif, b1.mif, w2.mif, b2.mif: the integer weights in Quartus format, plus nn_params_pkg.sv (M1, SHIFT) and test_vectors.txt.', why: 'This is the only thing that crosses from the PC world to the FPGA world. Quartus bakes the .mif contents into the bitstream, so the board runs with no PC.', where: 'Loaded into the M9K ROMs when you program the board.', owner: 'train.py export()', ms: 'M2', analogy: 'The printed recipe card.' },
+  { id: 'mouse', x: 20, y: 150, w: 130, h: 48, label: 'PS/2 mouse', st: 'ext',
+    what: 'Sends 3-byte movement packets (buttons, Δx, Δy) on its own slow clock.', why: 'The project spec: draw with a mouse on the VGA grid.', where: 'External device on the PS/2 port.', owner: '—', ms: 'M6', analogy: 'A pen.' },
+  { id: 'keys', x: 20, y: 230, w: 130, h: 48, label: 'KEY buttons', st: 'ext',
+    what: 'KEY0–KEY3: Classify, Clear, reset.', why: 'Simple, debounced user commands.', where: 'DE2-115 push buttons (active-low).', owner: '—', ms: 'M5/M6', analogy: 'The "go" and "erase" buttons.' },
+  { id: 'inctl', x: 190, y: 150, w: 150, h: 48, label: 'Input controller', st: 'todo',
+    what: 'Decodes PS/2 packets, tracks the cursor, toggles grid cells on click, handles Clear, and pulses start on Classify.', why: 'Turns messy real-world input into the clean 64-bit picture + start pulse the accelerator expects.', where: 'Fabric logic, 50 MHz, with a synchronizer for the PS/2 clock.', owner: 'Iker', ms: 'M6', analogy: 'A receptionist turning phone calls into tidy written orders.' },
+  { id: 'pix', x: 190, y: 230, w: 150, h: 48, label: 'Pixel register 64b', st: 'todo',
+    what: '64 flip-flops, one per grid cell.', why: 'The single source of truth for the drawing: written by the input controller, read by both the VGA and the accelerator.', where: 'Registers (64 bits is too small to bother with RAM).', owner: 'Iker', ms: 'M6 (M5 uses constants)', analogy: 'The sheet of paper.' },
+  { id: 'fsm', x: 400, y: 140, w: 160, h: 48, label: 'Control FSM', st: 'wip',
+    what: 'Sequences everything: sends ROM addresses, loads biases, enables the MAC (delayed 2 cycles), stores h, drives argmax, raises busy/done.', why: 'The datapath can compute anything; the FSM decides what and when. Separating control from datapath keeps both testable.', where: 'neuron_fsm.sv now (M4), grows into accel_core control (M5).', owner: 'Iker', ms: 'M4, M5', analogy: 'The orchestra conductor.' },
+  { id: 'roms', x: 600, y: 140, w: 160, h: 48, label: 'ROMs w1 b1 w2 b2', st: 'done',
+    what: 'Four 1-port ROM megafunctions holding 2,048 + 32 + 320 + 10 words.', why: 'Weights never change at run time, so ROM is the cheapest storage. On-chip means one weight per clock with no external memory.', where: 'M9K blocks, 2-cycle read latency (registered address and output).', owner: 'Iker', ms: 'M2', analogy: 'A drive-through window: order now, food two windows later.' },
+  { id: 'mac', x: 400, y: 215, w: 160, h: 48, label: 'MAC', st: 'done',
+    what: 'acc ← bias on load; acc ← acc + x·w on en. 8-bit signed inputs, 16-bit product, 32-bit accumulator.', why: '2,368 of the network\'s operations are exactly this. Making it fast and correct is the whole game.', where: 'mac.sv; the multiply maps to an embedded 9×9 multiplier.', owner: 'Roberto', ms: 'M3 (merged)', analogy: 'A cashier\'s running total.' },
+  { id: 'req', x: 600, y: 215, w: 160, h: 48, label: 'ReLU + requant', st: 'done',
+    what: 'h = clamp((max(acc,0) · 13629) >>> 16, 0, 127).', why: 'ReLU gives the network its non-linearity; requant rescales acc1 into 7 bits so layer 2 multiplies stay 8×8.', where: 'requant.sv, combinational.', owner: 'Roberto', ms: 'M4 (PR #3 open)', analogy: 'Converting grams to cups, rounding down, max 127 cups.' },
+  { id: 'hbuf', x: 400, y: 295, w: 160, h: 48, label: 'h buffer 32×8', st: 'todo',
+    what: 'Stores the 32 hidden values after layer 1.', why: 'Layer 2 needs all 32 values for every digit. Storing them once avoids recomputing layer 1 ten times.', where: '32 registers (or a tiny RAM), written by the FSM after each requant.', owner: 'Roberto (datapath)', ms: 'M5', analogy: 'The whiteboard the judges write their scores on.' },
+  { id: 'argm', x: 600, y: 295, w: 160, h: 48, label: 'argmax', st: 'done',
+    what: 'Watches the 10 acc2 values as they arrive and keeps the largest and its index (strict >, ties go to the lower digit).', why: 'Only the winning digit is needed for the HEX; no softmax, no division.', where: 'argmax.sv, tb_argmax 16/16 PASS.', owner: 'Roberto', ms: 'M5 (PR #3 open)', analogy: 'King of the hill.' },
+  { id: 'hex', x: 600, y: 405, w: 160, h: 48, label: 'HEX display', st: 'done',
+    what: 'Shows the predicted digit on a seven-segment display.', why: 'The simplest possible proof the accelerator works on the board.', where: 'binary_to_7segment_hex.sv (active-low segments).', owner: 'Roberto', ms: 'M1, M5', analogy: 'The scoreboard.' },
+  { id: 'vga', x: 190, y: 330, w: 150, h: 48, label: 'VGA controller', st: 'todo',
+    what: '640×480 @ 60 Hz timing, draws the 8×8 grid, the cursor, and (planned) the result and ten scores.', why: 'Gives the user something to draw on and shows the result without the HEX.', where: '~25 MHz pixel clock from a PLL.', owner: 'Iker', ms: 'M6', analogy: 'A TV station painting the picture line by line, 60 times a second.' },
+  { id: 'mon', x: 20, y: 330, w: 130, h: 48, label: 'Monitor', st: 'ext',
+    what: 'Displays the VGA signal.', why: '—', where: 'External.', owner: '—', ms: 'M6', analogy: '—' },
+];
+const ARROWS = [
+  ['M190 44 H230', 0], ['M380 44 H680 V140', 1, 'program time', 520, 36],
+  ['M150 174 H190', 0], ['M150 254 H170 V186 H190', 0], ['M265 198 V230', 0],
+  ['M340 168 H400', 0, 'start', 370, 160], ['M340 254 H370 V239 H400', 0, 'pixels', 370, 268],
+  ['M560 164 H600', 0, 'addr', 580, 156], ['M620 188 V202 H520 V215', 0, 'q', 528, 200], ['M560 239 H600', 0, 'acc1', 580, 231],
+  ['M700 263 V280 H520 V295', 0, 'h', 610, 276], ['M440 295 V263', 0, 'h[n]', 418, 285],
+  ['M560 254 H580 V319 H600', 0, 'acc2', 590, 312], ['M700 343 V405', 0, 'digit', 718, 380],
+  ['M640 343 V392 H265 V378', 0], ['M300 278 V330', 0], ['M190 354 H150', 0],
+];
+(function () {
+  const svg = $('sysmap');
+  let s = '<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10z" fill="var(--muted)"/></marker></defs>';
+  s += '<rect x="380" y="110" width="395" height="250" rx="12" fill="none" stroke="var(--accent)" stroke-width="1.5"/><text x="392" y="355" font-size="12" fill="var(--accent)" font-weight="600">accel_core (the accelerator)</text>';
+  s += '<rect x="10" y="10" width="380" height="68" rx="10" fill="none" stroke="var(--muted)" stroke-dasharray="5 4"/>';
+  s += '<rect x="392" y="133" width="376" height="138" rx="10" fill="color-mix(in srgb, var(--warn) 7%, transparent)" stroke="var(--warn)" stroke-width="1.5" stroke-dasharray="2 3"/><text x="396" y="127" font-size="11.5" fill="var(--warn)" font-weight="600">neuron.sv (M4) lives in here</text>';
+  ARROWS.forEach(([d, dash, lab, lx, ly]) => {
+    s += `<path d="${d}" fill="none" stroke="var(--muted)" stroke-width="1.5" ${dash ? 'stroke-dasharray="5 4"' : ''} marker-end="url(#ah)"/>`;
+    if (lab) s += `<text x="${lx}" y="${ly}" font-size="10.5" fill="var(--muted)" text-anchor="middle">${lab}</text>`;
+  });
+  BLOCKS.forEach(b => {
+    const c = ST[b.st][0];
+    s += `<g class="blk" tabindex="0" role="button" data-id="${b.id}" aria-label="${b.label}"><rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="8" fill="var(--surface)" stroke="${b.off ? 'var(--muted)' : c}" stroke-width="1.5" ${b.off ? 'stroke-dasharray="5 4"' : ''}/>` +
+      (b.st !== 'ext' ? `<circle cx="${b.x + b.w - 11}" cy="${b.y + 11}" r="4.5" fill="${c}"/>` : '') +
+      `<text x="${b.x + b.w / 2}" y="${b.y + b.h / 2 + 4}" text-anchor="middle" font-size="12.5" fill="var(--fg)" font-weight="600">${b.label}</text></g>`;
+  });
+  svg.innerHTML = s;
+  const show = id => {
+    const b = BLOCKS.find(x => x.id === id);
+    svg.querySelectorAll('.blk rect').forEach(r => r.setAttribute('stroke-width', r.parentNode.dataset.id === id ? 3 : 1.5));
+    const cls = { done: 'done', wip: 'wip', todo: 'todo', ext: 'todo' }[b.st];
+    $('blockInfo').innerHTML = `<h3>${esc(b.label)}</h3><div class="tags"><span class="pill ${cls}">${ST[b.st][1]}</span><span class="pill">${esc(b.ms)}</span><span class="pill">owner: ${esc(b.owner)}</span></div>
+      <dl><dt>What</dt><dd>${esc(b.what)}</dd><dt>Why</dt><dd>${esc(b.why)}</dd><dt>Where</dt><dd>${esc(b.where)}</dd><dt>Analogy</dt><dd>${esc(b.analogy)}</dd></dl>`;
+  };
+  svg.querySelectorAll('.blk').forEach(g => {
+    g.addEventListener('click', () => show(g.dataset.id));
+    g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); show(g.dataset.id); } });
+  });
+  show('mac');
+})();
+
+/* ================= 3. timeline ================= */
+[
+  ['1958', 'The Perceptron', 'Frank Rosenblatt\'s Mark I Perceptron was hardware, not software: photocells as inputs, motor-driven potentiometers as weights. Your network is its grandchild.'],
+  ['1978', 'Systolic arrays', 'H. T. Kung and Charles Leiserson: a grid of simple multiply-add cells that pass data to their neighbours like a heartbeat. The blueprint for almost every AI chip since.'],
+  ['1989', 'Reading zip codes', 'Yann LeCun\'s team at Bell Labs trains a network with backpropagation to read handwritten zip codes, the same task as yours, at 16×16 pixels.'],
+  ['1998', 'Your dataset', 'The UCI "Optical Recognition of Handwritten Digits" set (sklearn\'s load_digits): 32×32 bitmaps reduced to 8×8 by counting ink in 4×4 blocks, giving values 0–16. The same year MNIST and LeNet-5 appeared.'],
+  ['2016', 'Google TPU', 'Google reveals the Tensor Processing Unit: a 256×256 systolic array, 65,536 int8 MACs, in its data centres since 2015. Same building block as yours, 4,096 times more of them.'],
+  ['2016–17', 'Eyeriss, NVDLA', 'MIT\'s Eyeriss studies "which data stays still" (dataflows). NVIDIA open-sources NVDLA, a full accelerator design anyone can study.'],
+  ['2017+', 'Phones', 'Neural engines appear in phone chips. Face unlock runs on int8 MAC arrays like a scaled-up version of yours.'],
+  ['2026', 'SilicioAI', '1 MAC → 16 MACs on a Cyclone IV, measured honestly. You.', true],
+].forEach(([yr, t, p, you]) => {
+  const e = el('div', 'ev' + (you ? ' you' : ''));
+  e.innerHTML = `<span class="yr">${yr}</span> · <b>${t}</b><p>${p}</p>`;
+  $('timeline').appendChild(e);
+});
+
+/* ================= 4. bit-width calculator ================= */
+(function () {
+  const P = [['Layer 1 (yours)', 64, 1, 127, 82], ['Layer 2 (yours)', 32, 127, 127, 846], ['12×12 grid layer 1', 144, 1, 127, 100], ['8-bit inputs, 784 px', 784, 255, 127, 1000]];
+  P.forEach(([n, a, b, c, d]) => { const bt = el('button', 'btn sm', n); bt.onclick = () => { $('bwN').value = a; $('bwX').value = b; $('bwW').value = c; $('bwB').value = d; calc(); }; $('bwPresets').appendChild(bt); });
+  function bits(v) { return Math.ceil(Math.log2(v + 1)) + 1; }
+  function calc() {
+    const N = +$('bwN').value, X = +$('bwX').value, W = +$('bwW').value, B = +$('bwB').value;
+    const prod = X * W, worst = N * prod + B, need = bits(worst), pb = bits(prod);
+    $('bwOut').innerHTML = `<div><b>${prod.toLocaleString()}</b><span>max |product|</span></div><div><b>${pb}</b><span>bits for product</span></div><div><b>${worst.toLocaleString()}</b><span>worst |sum| = N·product + bias</span></div><div><b>${need}</b><span>signed bits needed</span></div>`;
+    $('bwMsg').innerHTML = need <= 32 ? `<span class="good">Fits in 32 bits</span> with ${32 - need} bits of margin.` : `<span class="bad">Overflows 32 bits.</span> Widen the accumulator or shrink the inputs.`;
+  }
+  ['bwN', 'bwX', 'bwW', 'bwB'].forEach(id => $(id).addEventListener('input', calc));
+  calc();
+})();
+
+/* ================= 5. address decoder ================= */
+(function () {
+  let layer = 1;
+  const A = $('adA'), B = $('adB');
+  ['Layer 1 · w1_rom', 'Layer 2 · w2_rom'].forEach((t, k) => { const b = el('button', 'btn sm', t); b.onclick = () => { layer = k + 1; setup(); }; $('adLayer').appendChild(b); });
+  for (let i = 0; i < 64; i++) $('adGrid').appendChild(el('div'));
+  const bin = (v, n) => v.toString(2).padStart(n, '0');
+  function setup() {
+    [...$('adLayer').children].forEach((b, k) => b.setAttribute('aria-pressed', k + 1 === layer));
+    if (layer === 1) { $('adALab').textContent = 'neuron n'; A.max = 31; $('adBLab').textContent = 'pixel i'; B.max = 63; }
+    else { $('adALab').textContent = 'digit d'; A.max = 9; $('adBLab').textContent = 'hidden neuron n'; B.max = 31; }
+    A.value = Math.min(+A.value, +A.max); B.value = Math.min(+B.value, +B.max); upd();
+  }
+  function upd() {
+    const a = +A.value, b = +B.value; $('adAV').textContent = a; $('adBV').textContent = b;
+    if (layer === 1) {
+      const ad = a * 64 + b, w = D.w1[ad];
+      $('adOut').textContent = `addr = n·64 + i = ${a}·64 + ${b} = ${ad}\n     = {n, i} = {${bin(a, 5)}, ${bin(b, 6)}} = ${bin(ad, 11)}₂\nw1_rom[${ad}] = ${w}   (neuron ${a}'s weight for pixel ${b}: row ${b >> 3}, column ${b & 7})`;
+      $('adGrid').style.display = 'grid';
+      [...$('adGrid').children].forEach((c, i) => c.classList.toggle('now', i === b));
+      $('adNote').textContent = 'The 8×8 grid shows where pixel i sits on the drawing: i = row·8 + column, row 0 at the top.';
+    } else {
+      const ad = a * 32 + b, w = D.w2[ad];
+      $('adOut').textContent = `addr = d·32 + n = ${a}·32 + ${b} = ${ad}\n     = {d, n} = {${bin(a, 4)}, ${bin(b, 5)}} = ${bin(ad, 9)}₂\nw2_rom[${ad}] = ${w}   (how much digit ${a} likes hidden neuron ${b})`;
+      $('adGrid').style.display = 'none';
+      $('adNote').textContent = 'd only goes to 9, so addresses 320–511 of a 9-bit address are never used. That is why w2_rom has 320 words, not 512.';
+    }
+  }
+  A.oninput = upd; B.oninput = upd; setup();
+})();
+
+/* ================= 6. cycle-by-cycle neuron ================= */
+(function () {
+  const N = 5, px = D.tests[0][0].split('').map(Number), base = N * 64;
+  let dly = 2, t = 0, timer = null;
+  const stateOf = c => c < 2 ? 'BWAIT' : c === 2 ? 'LOAD' : c <= 66 ? 'RUN' : c <= 68 ? 'DRAIN' : 'DONE';
+  const addrAt = c => c < 3 ? base : c <= 66 ? base + (c - 3) : base + 63;   // address register holds when not running
+  function sim(d) {
+    const rows = []; let acc = 0;
+    for (let c = 0; c < 70; c++) {
+      const st = stateOf(c), ad = addrAt(c), qAd = c >= 2 ? addrAt(c - 2) : null, q = qAd != null ? D.w1[qAd] : null;
+      const raw = c - d, en = raw >= 3 && raw <= 66, pi = en ? raw - 3 : null;
+      let add = null;
+      if (st === 'LOAD') acc = D.b1[N];
+      else if (en) { add = px[pi] * q; acc += add; }
+      rows.push({ c, st, ad, qAd, q, en, pi, p: pi != null ? px[pi] : null, add, acc, ok: en ? (qAd - base === pi) : null });
+    }
+    return rows;
+  }
+  const finals = {};
+  [0, 1, 2].forEach(d => finals[d] = sim(d)[69].acc);
+  [['No delay', 0], ['1-cycle delay', 1], ['2-cycle delay (correct)', 2]].forEach(([l, d]) => {
+    const b = el('button', 'btn sm', l); b.onclick = () => { dly = d; render(); }; $('dlyBtns').appendChild(b);
+  });
+  [['BWAIT', 2], ['LOAD', 1], ['RUN ×64', 64], ['DRAIN', 2], ['DONE', 1]].forEach(([l]) => $('stateBar').appendChild(el('div', null, l)));
+  const tb = $('trace').querySelector('tbody'), cyc = $('cyc');
+  function render() {
+    [...$('dlyBtns').children].forEach((b, k) => b.setAttribute('aria-pressed', k === dly));
+    const R = sim(dly); t = +cyc.value; $('cycV').textContent = t;
+    const st = stateOf(t); [...$('stateBar').children].forEach((d, k) => d.classList.toggle('cur', ['BWAIT', 'LOAD', 'RUN', 'DRAIN', 'DONE'][k] === st));
+    const lo = Math.max(0, Math.min(t - 3, 63)), hi = lo + 7;
+    tb.innerHTML = '';
+    for (let c = lo; c < hi; c++) {
+      const r = R[c], tr = el('tr', c === t ? 'cur' : '');
+      const cells = [r.c, r.st, `${r.ad} (i=${r.ad - base})`, r.q == null ? '—' : `${r.q}  ← addr ${r.qAd}`, r.en ? '1' : '0', r.pi == null ? '—' : `pixel ${r.pi} = ${r.p}`, r.add == null ? (r.st === 'LOAD' ? `bias ${D.b1[N]}` : '—') : r.add, r.acc];
+      cells.forEach((v, k) => { const td = el('td', null, v); if (k === 3 && r.en) td.className = r.ok ? 'ok' : 'bad'; tr.appendChild(td); });
+      tb.appendChild(tr);
+    }
+    const r = R[t], f = finals[dly];
+    let m = '';
+    if (r.en && !r.ok) m = `<span class="bad">Mismatch:</span> the MAC is multiplying pixel ${r.pi} by the weight for pixel ${r.qAd - base}. `;
+    else if (r.en) m = `<span class="good">Aligned:</span> pixel ${r.pi} meets its own weight (address ${r.qAd}). `;
+    else if (st === 'BWAIT') m = 'Bias address sent; the bias needs 2 cycles to come out of b1_rom. ';
+    else if (st === 'LOAD') m = `The bias ${D.b1[N]} has arrived: load the MAC. `;
+    else if (st === 'DRAIN') m = 'No new addresses, but the last weights are still coming out of the ROM pipeline. ';
+    if (t === 69) m += `Final acc1 = <b>${f}</b> ` + (f === 79 ? '<span class="good">matches Python (79)</span>' : '<span class="bad">does not match Python (79)</span>');
+    else m += `Final result with this setting: acc1 = ${f}` + (f === 79 ? ' (correct).' : ' (wrong, expected 79).');
+    $('cycMsg').innerHTML = m;
+  }
+  cyc.oninput = render;
+  $('cycPrev').onclick = () => { cyc.value = Math.max(0, t - 1); render(); };
+  $('cycNext').onclick = () => { cyc.value = Math.min(69, t + 1); render(); };
+  $('cycEnd').onclick = () => { cyc.value = 69; render(); };
+  $('cycPlay').onclick = () => {
+    if (timer) { clearInterval(timer); timer = null; $('cycPlay').textContent = 'Play'; return; }
+    if (t >= 69) cyc.value = 0;
+    $('cycPlay').textContent = 'Pause';
+    timer = setInterval(() => { if (+cyc.value >= 69) { clearInterval(timer); timer = null; $('cycPlay').textContent = 'Play'; return; } cyc.value = +cyc.value + 1; render(); }, 220);
+  };
+  render();
+})();
+
+/* ================= 8. handshake diagram ================= */
+(function () {
+  const svg = $('hs'), X0 = 90, dx = 30, rows = [['clk', 30], ['start', 62], ['busy', 94], ['pixels', 126], ['done', 158]];
+  let s = '';
+  rows.forEach(([n, y]) => s += `<text x="10" y="${y + 4}" font-size="12" fill="var(--fg)">${n}</text>`);
+  let clk = `M${X0} 38`; for (let k = 0; k < 20; k++) { const x = X0 + k * dx; clk += ` V22 H${x + dx / 2} V38 H${x + dx}`; }
+  s += `<path d="${clk}" fill="none" stroke="var(--muted)" stroke-width="1.2"/>`;
+  const sig = (y, hiFrom, hiTo) => `M${X0} ${y + 8} H${X0 + hiFrom * dx} V${y - 8} H${X0 + hiTo * dx} V${y + 8} H${X0 + 20 * dx}`;
+  s += `<path d="${sig(62, 2, 3)}" fill="none" stroke="var(--accent)" stroke-width="2"/>`;
+  s += `<path d="${sig(94, 3, 17)}" fill="none" stroke="var(--accent)" stroke-width="2"/>`;
+  s += `<path d="${sig(158, 17, 18)}" fill="none" stroke="var(--accent)" stroke-width="2"/>`;
+  const by = 126, bx = k => X0 + k * dx;
+  s += `<path d="M${bx(0)} ${by - 8} H${bx(1)} L${bx(1) + 6} ${by + 8} H${bx(3)} M${bx(0)} ${by + 8} H${bx(1)} L${bx(1) + 6} ${by - 8} H${bx(3)}" fill="none" stroke="var(--muted)" stroke-width="1.5"/>`;
+  s += `<rect x="${bx(3)}" y="${by - 8}" width="${14 * dx}" height="16" fill="color-mix(in srgb, var(--accent) 15%, transparent)" stroke="var(--accent)" stroke-width="1.5"/><text x="${bx(10)}" y="${by + 4}" font-size="11" text-anchor="middle" fill="var(--accent)">stable: must not change</text>`;
+  s += `<path d="M${bx(17)} ${by - 8} H${bx(20)} M${bx(17)} ${by + 8} H${bx(20)}" stroke="var(--muted)" stroke-width="1.5"/><text x="${bx(18.5)}" y="${by + 4}" font-size="10" text-anchor="middle" fill="var(--muted)">free</text>`;
+  s += `<text x="${bx(10)}" y="${94 + 4}" font-size="11" text-anchor="middle" fill="var(--muted)">~2,600 cycles (1 MAC)</text>`;
+  s += `<text x="${bx(18)}" y="${158 + 22}" font-size="11" text-anchor="middle" fill="var(--fg)">digit valid</text>`;
+  svg.innerHTML = s;
+})();
+
+/* ================= 9. speed-up explorer ================= */
+(function () {
+  const PS = [1, 2, 4, 8, 10, 16, 32]; let P = 1;
+  PS.forEach(p => { const b = el('button', 'btn sm', p); b.onclick = () => { P = p; upd(); }; $('pBtns').appendChild(b); });
+  const cyc = (p, ov) => Math.ceil(32 / p) * (64 + ov) + Math.ceil(10 / p) * (32 + ov);
+  function upd() {
+    const ov = +$('ov').value, mhz = +$('mhz').value; $('ovV').textContent = ov; $('mhzV').textContent = mhz; $('pV').textContent = P;
+    [...$('pBtns').children].forEach((b, k) => b.setAttribute('aria-pressed', PS[k] === P));
+    const c = cyc(P, ov), c1 = cyc(1, ov), util = 2368 / (P * c);
+    $('pOut').innerHTML = `<div><b>${c.toLocaleString()}</b><span>cycles</span></div><div><b>${(c / mhz).toFixed(2)} µs</b><span>time at ${mhz} MHz</span></div><div><b>${(c1 / c).toFixed(1)}×</b><span>speed-up vs 1 MAC</span></div><div><b>${(util * 100).toFixed(0)}%</b><span>MAC utilization</span></div><div><b>${Math.ceil(32 / P)} + ${Math.ceil(10 / P)}</b><span>passes L1 + L2</span></div>`;
+    const W = 640, H = 220, L = 50, B = 28, T = 12, maxc = cyc(1, 10), bw = (W - L - 10) / PS.length;
+    let s = '';
+    [0, 1000, 2000, 3000].forEach(v => { const y = T + (H - T - B) * (1 - v / maxc); if (v <= maxc) s += `<line x1="${L}" x2="${W - 10}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="${L - 6}" y="${y + 4}" text-anchor="end" font-size="11" fill="var(--muted)">${v}</text>`; });
+    PS.forEach((p, k) => {
+      const v = cyc(p, ov), h = (H - T - B) * v / maxc, x = L + k * bw + 8, y = H - B - h;
+      s += `<rect x="${x}" y="${y}" width="${bw - 16}" height="${h}" rx="3" fill="${p === P ? 'var(--accent)' : 'color-mix(in srgb, var(--accent) 35%, var(--surface))'}"/>`;
+      s += `<text x="${x + (bw - 16) / 2}" y="${y - 5}" text-anchor="middle" font-size="11" fill="var(--fg)">${v}</text><text x="${x + (bw - 16) / 2}" y="${H - 10}" text-anchor="middle" font-size="11" fill="var(--muted)">${p} MAC${p > 1 ? 's' : ''}</text>`;
+    });
+    $('pChart').innerHTML = s;
+    let m = '';
+    if (P === 10) m = 'Layer 2 fits perfectly (one MAC per digit), but layer 1 needs 4 passes because 32 is not a multiple of 10.';
+    else if (P === 32) m = 'Layer 1 in one pass, but layer 2 still has only 10 digits: 22 MACs idle during layer 2. Double the hardware of 16 MACs for a small gain.';
+    else if (P === 16) m = 'Your M7 target: 2 passes for layer 1, 1 pass for layer 2 using 10 of the 16 MACs.';
+    else if (P === 1) m = `Your M5 baseline. The build guide's "a bit over 2,368" is this with the overhead set to 0; with ${ov} overhead cycles per pass it is ${c}.`;
+    if (ov > 0 && P >= 16) m += ` Overhead is now ${Math.round(100 * (Math.ceil(32 / P) + Math.ceil(10 / P)) * ov / c)}% of the time: pipelining the next neuron's bias read during the current one would help more than more MACs.`;
+    $('pMsg').textContent = m;
+  }
+  ['ov', 'mhz'].forEach(id => $(id).addEventListener('input', upd));
+  upd();
+})();
+
+/* ================= 10. read pattern ================= */
+(function () {
+  let P = 1; const g = $('wgrid'), T = $('rpT');
+  for (let k = 0; k < 2048; k++) g.appendChild(el('div'));
+  [1, 4, 16].forEach(p => { const b = el('button', 'btn sm', `${p} MAC${p > 1 ? 's' : ''}`); b.onclick = () => { P = p; T.max = Math.ceil(32 / P) * 64 - 1; T.value = Math.min(+T.value, +T.max); upd(); }; $('rpBtns').appendChild(b); });
+  function upd() {
+    [...$('rpBtns').children].forEach((b, k) => b.setAttribute('aria-pressed', [1, 4, 16][k] === P));
+    const t = +T.value, pass = Math.floor(t / 64), i = t % 64, n0 = pass * P, n1 = Math.min(31, n0 + P - 1);
+    $('rpTV').textContent = `${t} of ${+T.max + 1}`;
+    const cells = g.children;
+    for (let n = 0; n < 32; n++) for (let j = 0; j < 64; j++) {
+      const c = cells[n * 64 + j], p = Math.floor(n / P), done = p < pass || (p === pass && j < i), now = p === pass && j === i;
+      c.className = now ? 'now' : done ? 'done' : '';
+    }
+    const addrs = []; for (let n = n0; n <= n1; n++) addrs.push(n * 64 + i);
+    $('rpMsg').textContent = `pixel ${i} broadcast to ${n1 - n0 + 1} MAC${P > 1 ? 's' : ''} (neurons ${n0}–${n1}) · current w1_rom addresses needed: ` + (addrs.length > 6 ? addrs.slice(0, 4).join(', ') + ', …, ' + addrs[addrs.length - 1] : addrs.join(', ')) + (P > 1 ? ` → ${addrs.length} different words, but a ROM port gives 1 word per clock.` : ' → 1 word per clock. Fine.');
+  }
+  T.oninput = upd; [...$('rpBtns').children][2].click(); T.value = 74; upd();
+})();
+
+/* ================= 11. signed trap ================= */
+(function () {
+  let xs = true, ws = true;
+  const to8 = v => ((v % 256) + 256) % 256, s8 = b => b >= 128 ? b - 256 : b, s16 = v => { v = ((v % 65536) + 65536) % 65536; return v >= 32768 ? v - 65536 : v; };
+  const bin = (b, n) => b.toString(2).padStart(n, '0');
+  function upd() {
+    $('sgXs').setAttribute('aria-pressed', xs); $('sgWs').setAttribute('aria-pressed', ws);
+    $('sgXs').textContent = xs ? 'x declared signed' : 'x unsigned (e.g. raw pixel bit / ROM q)';
+    $('sgWs').textContent = ws ? 'w declared signed' : 'w unsigned (raw ROM q, no $signed)';
+    const xb = to8(+$('sgX').value), wb = to8(+$('sgW').value);
+    const both = xs && ws, xv = both ? s8(xb) : xb, wv = both ? s8(wb) : wb, raw = xv * wv, got = s16(raw), want = s8(xb) * s8(wb);
+    const intended = `${s8(xb)} × ${s8(wb)} = ${want}`;
+    $('sgOut').innerHTML = esc(`x bits = ${bin(xb, 8)}   w bits = ${bin(wb, 8)}\n`) +
+      esc(both ? `Both signed → read as ${xv} and ${wv}\n` : `One operand unsigned → BOTH read unsigned: ${xv} and ${wv}\n`) +
+      esc(`product = ${xv} × ${wv} = ${raw}  → stored in signed [15:0] = ${got}\n`) +
+      esc(`what you meant: ${intended}\n`) +
+      (got === want ? '<span style="color:var(--pass);font-weight:600">✓ correct</span>' : `<span style="color:var(--fail);font-weight:600">✗ wrong by ${(got - want).toLocaleString()}</span>`);
+  }
+  $('sgXs').onclick = () => { xs = !xs; upd(); }; $('sgWs').onclick = () => { ws = !ws; upd(); };
+  $('sgX').oninput = upd; $('sgW').oninput = upd;
+  document.querySelectorAll('[data-sg]').forEach(b => b.onclick = () => { const [x, w, a, c] = b.dataset.sg.split(','); $('sgX').value = x; $('sgW').value = w; xs = a === '1'; ws = c === '1'; upd(); });
+  xs = false; upd();
+})();
+
+/* ================= 13. mistakes ================= */
+[
+  ['ROM latency misalignment', 'acc is close to Python but off, often by one or two weights.', 'Draw a timing diagram for the first 4 cycles. Delay en and the pixel index by exactly the ROM latency (2). Section 6.', false],
+  ['Address uses +1 instead of +i', 'Every neuron gets the same weight 64 times.', 'w_addr = {n, i}. Spotted in the first M4 draft in review.', true],
+  ['Mixing signed and unsigned', 'Negative weights act like large positives; acc is huge.', '$signed(q) on ROM outputs, $signed({7\'b0, p}) for pixels. Section 11.', false],
+  ['!done or done == 0 with X', 'Wait loop exits immediately or never, depending on X.', 'Use done !== 1\'b1: case equality treats X as a value.', true],
+  ['Testbench inside the Quartus project', 'Synthesis errors on $display, tasks, foreach.', 'Testbenches live only in Questa. Remove them from the Quartus file list.', true],
+  ['Package compiled after the module that imports it', '"nn_params_pkg not found" in vlog.', 'vlog the package first, then the RTL.', true],
+  ['Pixel bit order', 'Images look mirrored; every digit wrong but consistent.', 'In a SV literal the first character is bit 63. Pick one convention (pixels[i] = pixel i) and convert once.', false],
+  ['Comparing with the label instead of expected_digit', 'Testbench reports ~6 failures out of 50 that are not hardware bugs.', 'Hardware must match Python\'s prediction (expected_digit). The label is only for accuracy.', false],
+  ['.mif not found in simulation', 'All weights read 0, acc = bias.', 'Copy the .mif files into the sim folder or use absolute paths.', false],
+  ['Clamp before shift, or >> instead of >>>', 'h values off by a factor or wrong near the top.', 'ReLU, multiply by M1, arithmetic shift, then clamp to 0..127.', false],
+  ['>= instead of > in argmax', 'Ties go to the higher digit; one test vector out of many disagrees.', 'Strict >, so the first (lower) digit keeps the title. Your argmax does this.', false],
+  ['Pixels change while busy', 'On the board, a random wrong digit now and then while drawing.', 'Latch pixels on start, or block writes while busy.', false],
+  ['Using the PS/2 clock as a clock', 'Works on the bench, fails randomly; timing warnings.', 'Synchronize it with 2 flip-flops into the 50 MHz domain and detect edges.', false],
+  ['Latches from always_comb', 'Quartus warning "inferred latch", weird simulation.', 'Give every signal a default at the top of always_comb. Your argmax does this.', false],
+  ['Testing on the board first', 'Hours of "nothing happens" with no visibility.', 'Simulate first. A bug takes minutes in a waveform and hours on the FPGA.', false],
+  ['"16 MACs = 16× faster"', 'Report claims do not match measurements.', 'Count overhead and idle MACs. Section 9.', false],
+].forEach(([t, sym, fix, you]) => {
+  const d = el('details'); d.innerHTML = `<summary>${you ? '<span class="pill">you</span>' : ''}<span>${esc(t)}</span></summary><dl><dt>Symptom</dt><dd>${esc(sym)}</dd><dt>Fix</dt><dd>${esc(fix)}</dd></dl>`;
+  $('mistakeList').appendChild(d);
+});
+
+/* ================= 15. quiz ================= */
+const QUIZ = [
+  ['Why is the w1_rom address n·64 + i cheap in hardware?', ['The ROM megafunction has a built-in multiplier', '64 is a power of two, so it is just the bits {n, i} glued together', 'Quartus optimizes all multiplications away'], 1, 'n·64 shifts n left by 6, and i fills the 6 low bits. No logic at all.'],
+  ['The ROM has 2 cycles of latency. What must the FSM do?', ['Wait 2 cycles before every single MAC', 'Delay en and the pixel index by 2 cycles so each pixel meets its own weight', 'Nothing, the MAC handles it'], 1, 'Pipelining: keep sending a new address every cycle, and line up the data 2 cycles later. Waiting 2 cycles per MAC would triple the run time.'],
+  ['What is the real worst-case accumulator width for layer 2?', ['8 bits', '16 bits', 'About 21 bits'], 2, '32 × 127 × 127 + 846 = 516,974, which needs 21 signed bits. 32 bits gives margin.'],
+  ['Why does layer 2 need an h buffer?', ['To store the weights', 'Every digit needs all 32 hidden values; without the buffer you would recompute layer 1 for each digit', 'To slow the clock down'], 1, 'The buffer is the memory between layers.'],
+  ['With 16 MACs, what is the main new problem?', ['Running out of multipliers', 'Getting 16 weights per clock out of a memory that gives 1 word per clock', 'The accumulator overflows'], 1, 'Bandwidth, not capacity. That is the M7 layout exercise.'],
+  ['x is a pixel bit (unsigned), w = $signed(q) = −5. What does x * w give when x = 1?', ['−5', '251', '0'], 1, 'One unsigned operand makes the whole expression unsigned: 1 × 251. Use $signed({7\'b0, p}).'],
+  ['Why must pixels stay stable while busy is high?', ['To save power', 'Otherwise some neurons see the old drawing and some the new one', 'VGA needs them'], 1, 'The computation takes thousands of cycles. Latch the input on start.'],
+  ['Your design keeps the running sum inside the MAC while inputs and weights stream past. This dataflow is called…', ['Weight-stationary', 'Output-stationary', 'Row-stationary'], 1, 'The output (acc) stays still. The TPU is weight-stationary; Eyeriss is row-stationary.'],
+];
+QUIZ.forEach(([q, opts, right, why], qi) => {
+  const box = el('div', 'q'); box.appendChild(el('p', null, `${qi + 1}. ${q}`));
+  const o = el('div', 'opts');
+  opts.forEach((t, i) => {
+    const b = el('button', null, t);
+    b.onclick = () => { if (box.classList.contains('done')) return; box.classList.add('done'); b.classList.add(i === right ? 'right' : 'wrong'); o.children[right].classList.add('right'); };
+    o.appendChild(b);
+  });
+  box.appendChild(o); box.appendChild(el('div', 'why', why)); $('quizBox').appendChild(box);
+});
+
+</script></body></html>
+</body></html>

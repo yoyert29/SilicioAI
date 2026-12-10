@@ -16,7 +16,7 @@
 
 FUNCTION w1_rom 
 (
-	address[10..0],
+	address[12..0],
 	clock
 )
 

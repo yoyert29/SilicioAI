@@ -5,10 +5,12 @@ module neuron_fsm (
 	input wire logic  				rst_n,
 	input wire logic  				start,
 	input wire logic [4:0]  		n,
+	input wire logic 				layer,
 
 	output logic  	[4:0]			b_addr,
-	output logic [10:0] 			w_addr,
-	output logic [5:0] 				pix_idx,
+	output logic [12:0] 			w_addr,      // 16x16: 32 neurons x 256 weights = 8192
+	output logic [7:0] 				pix_idx,     // 16x16: 256 pixels
+	output logic [4:0] 				h_addr,  // FIX: read address for h_ram in layer 2
 	output logic 					load,
 	output logic 					en,
 	output logic 					done	
@@ -25,9 +27,9 @@ parameter IDLE = 3'd0,
 
 	logic [2:0] state, next_state;
 	logic [4:0] neuron; 
-	logic [5:0] i;
-	logic [5:0] delay_1_i;
-	logic [5:0] delay_2_i;	
+	logic [7:0] i;          // 16x16: counts up to 255
+	logic [7:0] delay_1_i;   // 16x16
+	logic [7:0] delay_2_i;   // 16x16	
 	logic ask_bias; 
 	logic ask_weight;
 	logic delay_1_bias;
@@ -62,7 +64,7 @@ parameter IDLE = 3'd0,
 	end
 	
 	always_ff @(posedge clk or negedge rst_n)
-	begin: pixel_counter // This is the 64 Run cycle...
+	begin: pixel_counter // 16x16: 256 Run cycles in layer 1, 32 in layer 2
 		if (!rst_n)
 			i <= 0;
 		else if (state == RUN)
@@ -92,7 +94,9 @@ parameter IDLE = 3'd0,
 		end
 	end
 	
-	assign w_addr = neuron * 64 + i;
+	// 16 MAC: layer 1 reads w1_wide_rom (16 weights per word): address = {neuron, block of 16 pixels}
+	//         layer 2 = neuron*32 + i (same as before)
+	assign w_addr = (~layer) ? {4'b0, neuron, i[3:0]} : {4'b0, neuron[3:0], i[4:0]};
 	
 	//b1_rom bias_rom 
 	always_comb 
@@ -119,7 +123,9 @@ parameter IDLE = 3'd0,
 
 		RUN : begin 
 			ask_weight = 1;
-			if (i == 63) begin
+			// FIX: layer 2 has 10 neurons, but each one does 32 MACs (one per h), so it ends at i == 31
+			// 16 MAC: layer 1 does 16 pixels per cycle, so 256 pixels end at i == 15
+			if ((i == 15 && ~layer) || (i == 31 && layer)) begin
 				next_state = DRAIN1;
 			end
 		end
@@ -142,7 +148,10 @@ parameter IDLE = 3'd0,
 	end
 	assign load = delay_2_bias;
 	assign en = delay_2_weight;
-	assign pix_idx = delay_2_i;
+	assign pix_idx = delay_2_i;    // 16 MAC: in layer 1 this is the block of 16 pixels (0-15)
 	assign b_addr = neuron;
+	// FIX: h_ram has the same 2 cycle latency as the ROMs, so it gets i at the same
+	// time as w_addr. That way h[i] and its weight reach the MAC in the same cycle.
+	assign h_addr = i[4:0];
 	
 endmodule

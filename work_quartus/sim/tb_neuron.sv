@@ -1,33 +1,45 @@
-//Testbench of neuron
+// Testbench of neuron (layer 1), 16x16 version.
+// 16x16: reads all 1600 lines of out16/neuron_vectors.txt (50 images x 32 neurons)
+// and checks acc and h of every neuron against Python.
+// Line format: 256 bits (row 0 first)  image  neuron  acc1  h
+// Run it from work_quartus/ so the ../work_python/... path works.
 `timescale 1ns/1ps
 `default_nettype none
 
 module tb_neuron;
-    import nn_params_pkg::*;
 
     logic clk;
     logic rst_n;
     logic start;
     logic [4:0] n;
-    logic [63:0] pixels;
+    logic [255:0] pixels;           // 16x16
     logic done;
     logic signed [31:0] acc;
     logic [7:0] h;
+    logic [7:0] w2_q;
+    logic [4:0] h_addr;
 
     int pass_count = 0;
     int fail_count = 0;
-
-    localparam string IMG0 = "0011110000100000001000000011110000000110000001000110010000111000";
+    int cycles_last = 0;
 
     accelerator_core dut (
         .clk(clk),
         .rst_n(rst_n),
         .start(start),
         .n(n),
+        .layer(1'b0),               // only layer 1 here
         .pixels(pixels),
-        .done(done),
+        .h_in(8'sd0),
+        .t_own(1'b0),
+        .t_addr(9'd0),
+        .t_we(1'b0),
+        .t_data(8'd0),
+        .w2_q(w2_q),
         .acc(acc),
-        .h(h)
+        .h(h),
+        .h_addr(h_addr),
+        .done(done)
     );
 
     // Clock: 20ns period (50MHz)
@@ -36,68 +48,29 @@ module tb_neuron;
         forever #10ns clk = ~clk;
     end
 
-    // Load the image in pixels
-    initial begin
-        for (int i = 0; i < 64; i++) begin
-            pixels[i] = (IMG0[i] == "1");
-        end
-    end
-
-    // Reusable check
-    task automatic check(
-        input string name,
-        input logic signed [31:0] got,
-        input logic signed [31:0] expected
-    );
-
-        if (got === expected) begin
-            pass_count++;
-            $display("PASS %-14s got %0d", name, got);
-
-        end else begin 
-            fail_count++;
-            $display("FAIL %-24s got %0d, expected %0d (t=%0t)", name, got, expected, $time);
-
-        end
-    endtask
-
-    // Reusable transaction: start, wait for done, check result
-    task automatic run_case(
-        input string name,
-        input logic [4:0] neuron_ID,
-        input logic signed [31:0] expected_acc,
-        input logic [7:0] expected_h
-    );
-
-        int cycles = 0;
-
+    // start, wait for done, return how many cycles it took
+    task automatic run_neuron(input logic [4:0] neuron_ID, output int cycles);
+        cycles = 0;
         n = neuron_ID;
-
         @(negedge clk) start = 1;
-        cycles += 1;
-
         @(negedge clk) start = 0;
-        cycles += 1;
-        check({name, " done=0"}, done, 0);
-
-        while (done !== 1 && cycles < 1000) begin
+        cycles = 1;
+        while (done !== 1 && cycles < 2000) begin
             @(negedge clk);
-            cycles += 1;
+            cycles++;
         end
-
-        check({name, " done=1"}, done, 1);
-        check({name, " acc"}, acc, expected_acc);
-        check({name, " h"}, h, expected_h);
-        $display("INFO %-24s cycles= %0d", name, cycles);
-
     endtask
 
-    // Test sequence
+    integer fd, r, img, neu, exp_acc, exp_h, k;
+    reg [8*400-1:0] line;
+    reg [8*256-1:0] s;
+
     initial begin
         $timeformat(-9, 0, " ns", 0);
         start = 0;
         rst_n = 1;
         n = 5'b0;
+        pixels = '0;
 
         repeat (2) @(negedge clk);
         rst_n = 0;
@@ -105,29 +78,47 @@ module tb_neuron;
         rst_n = 1;
         repeat (2) @(negedge clk);
 
-        check("after reset", done, 0);
+        fd = $fopen("../work_python/training_Python/out16/neuron_vectors.txt", "r");
+        if (fd == 0) begin
+            $display("ERROR: can not open neuron_vectors.txt (run from work_quartus/)");
+            $finish;
+        end
+        r = $fgets(line, fd);       // header
 
-        //First five neurons of image 0
-        run_case("Image 0, Neuron 0", 0, -240, 0);
-        run_case("Image 0, Neuron 1", 1, -12, 0);
-        run_case("Image 0, Neuron 2", 2, 32, 6);
-        run_case("Image 0, Neuron 3", 3, 45, 9);
-        run_case("Image 0, Neuron 4", 4, 111, 23);
+        while (!$feof(fd)) begin
+            r = $fgets(line, fd);
+            if (r == 0) break;
+            r = $sscanf(line, "%s %d %d %d %d", s, img, neu, exp_acc, exp_h);
+            if (r != 5) continue;
 
-        //Last five neurons of image 0
-        run_case("Image 0, Neuron 27", 27, -41, 0);
-        run_case("Image 0, Neuron 28", 28, 96, 19);
-        run_case("Image 0, Neuron 29", 29, -193, 0);
-        run_case("Image 0, Neuron 30", 30, 23, 4);
-        run_case("Image 0, Neuron 31", 31, 40, 8);
+            // char k of the string -> pixels[k]
+            for (k = 0; k < 256; k++)
+                pixels[k] = (s[8*(255-k) +: 8] == "1");
 
-        $display("There were %0d fails and %0d tests passed", fail_count, pass_count);
+            run_neuron(neu[4:0], cycles_last);
+
+            if (done === 1 && acc === exp_acc && h === exp_h[7:0])
+                pass_count++;
+            else begin
+                fail_count++;
+                if (fail_count <= 20)
+                    $display("FAIL image %0d neuron %0d: acc %0d (expected %0d), h %0d (expected %0d), done=%b",
+                             img, neu, acc, exp_acc, h, exp_h, done);
+            end
+            @(negedge clk);
+        end
+        $fclose(fd);
+
+        $display("cycles per neuron (start to done) = %0d", cycles_last);
+        $display("%0d / %0d neurons match Python (%0d fails)", pass_count, pass_count + fail_count, fail_count);
+        if (fail_count == 0 && pass_count == 1600) $display("ALL TESTS PASSED");
+        else $display("TESTS FAILED");
         $finish;
     end
 
     // Watchdog: stop if the test hangs
     initial begin
-        #100us;
+        #20ms;
         $display("TIMEOUT");
         $finish;
     end
